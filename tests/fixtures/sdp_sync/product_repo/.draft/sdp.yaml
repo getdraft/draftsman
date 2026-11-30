@@ -7,15 +7,9 @@ description: >-
   apostrophe on purpose: the old receiver wrote the payload with echo '...', which breaks on a single quote.
 catalogStatus: incomplete
 lifecycleStatus: candidate
-networkZones:
-- id: app
-  name: Application
-  tier: application
 serviceGroups:
 - name: Application Services
   deploymentTarget: aws-us-east-1
-  substrate: 01M7SYNC03-RT01
   deployableObjects:
   - ref: 01M7SYNC02-PC01
     diagramTier: application
-    networkZone: app

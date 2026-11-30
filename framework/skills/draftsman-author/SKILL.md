@@ -20,7 +20,7 @@ Load `draftsman-core` first. This skill needs the **Author profile**: read the r
 
 ## What a pattern places
 
-A software deployment pattern places only product components and data components. A group's runtime or host goes in `substrate`; a data component names its data store in `runsOn`; edge services (load balancer, firewall, ingress) come from the reference architecture the pattern follows. External services are relationship targets, drawn as External interactions. A service definition (an object under the shared-services catalog folder, or `serviceRole: definition`) is never placed and never a relationship endpoint: record the relationship on the component or instance. Rules `sdp-placement-types` and `relationship-definition-endpoint` check this. A group that places product components records `substrate`, or its components agree on one runtime or host `runsOn` (`sdp-product-substrate`). A group of only data components does not need a substrate. Each placed object records `networkZone` (`sdp-network-zone`). Both rules are ratcheted.
+A software deployment pattern places only product components and data components. A group's runtime or host goes in `substrate`; a data component names its data store in `runsOn`; edge services (load balancer, firewall, ingress) come from the reference architecture the pattern follows. External services are relationship targets, drawn as External interactions. A service definition (an object under the shared-services catalog folder, or `serviceRole: definition`) is never placed and never a relationship endpoint: record the relationship on the component or instance. Rules `sdp-placement-types` and `relationship-definition-endpoint` check this.
 
 ## Calls land on listeners
 

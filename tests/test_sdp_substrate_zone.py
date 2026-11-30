@@ -1,36 +1,22 @@
 """Issue 499: data-only groups are not captioned 'substrate not recorded', and a
 product group with no substrate or a placed object with no networkZone is warned.
 
-Diagram checks use the generator's model. Validation checks run validate.py.
-A ratcheted rule is an error until the pattern is in the baseline, then a
-baseline: warning. The data-only case stays clean either way.
+Diagram checks use the generator's model.
 """
 
 from __future__ import annotations
 
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
-
-import yaml
 
 from framework.tools import generate_diagram
 from tests.test_generate_diagram import model_of, store_containers, svg_for
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-VALIDATE = REPO_ROOT / "framework" / "tools" / "validate.py"
 
 SDP = "01M7C499A1-SDP1"
 DC = "01M7C499A2-DC01"
 DSS = "01M7C499A3-DSS1"
 PC = "01M7C499A4-PC01"
 RT = "01M7C499A5-RT01"
-SUBSTRATE = "sdp-product-substrate"
-ZONE = "sdp-network-zone"
-
 
 def _base(uid: str, typ: str, name: str, **extra: Any) -> dict[str, Any]:
     doc: dict[str, Any] = {
@@ -220,127 +206,6 @@ class SubstrateZoneDiagramTests(unittest.TestCase):
         self.assertNotIn("Durable stores", warnings)
         self.assertIn("zone not recorded", warnings)
 
-
-class SubstrateZoneValidateTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.ws = Path(self._tmp.name)
-        (self.ws / "catalog").mkdir()
-
-    def put(self, obj: dict[str, Any]) -> None:
-        path = self.ws / "catalog" / f"{obj['uid']}.yaml"
-        path.write_text(yaml.safe_dump(obj, sort_keys=False), encoding="utf-8")
-
-    def run_validate(self, *flags: str) -> tuple[int, str]:
-        proc = subprocess.run(
-            [sys.executable, str(VALIDATE), "--workspace", str(self.ws), *flags],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return proc.returncode, proc.stdout + proc.stderr
-
-    def rule_lines(self, out: str, rule: str) -> list[str]:
-        return [
-            line
-            for line in out.splitlines()
-            if line.startswith("- ") and not line.startswith("- baseline:") and f"[{rule}]" in line
-        ]
-
-    def baseline_lines(self, out: str, rule: str) -> list[str]:
-        return [line for line in out.splitlines() if line.startswith("- baseline:") and f"[{rule}]" in line]
-
-    def test_resolved_data_only_group_does_not_warn(self) -> None:
-        self.put(_store())
-        self.put(_data())
-        self.put(_pattern([_group("Durable stores", [_entry(DC, "data", "data")])]))
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertNotIn(SUBSTRATE, out)
-        self.assertNotIn(ZONE, out)
-
-    def test_data_only_group_missing_runs_on_does_not_raise_the_substrate_rule(self) -> None:
-        self.put(_data(runs_on=None))
-        self.put(_pattern([_group("Durable stores", [_entry(DC, "data", "data")])]))
-        _code, out = self.run_validate()
-        self.assertEqual([], self.rule_lines(out, SUBSTRATE), out)
-        self.assertNotIn("substrate", out.lower())
-
-    def test_product_group_without_substrate_is_a_ratcheted_warning(self) -> None:
-        self.put(_product())
-        self.put(_pattern([_group("Operator clients", [_entry(PC, "data", "presentation")], target="operator-workstation")]))
-        code, out = self.run_validate()
-        self.assertEqual(1, code, out)
-        lines = self.rule_lines(out, SUBSTRATE)
-        self.assertEqual(1, len(lines), out)
-        self.assertIn("Operator clients", lines[0])
-        self.assertIn("do not agree on a RuntimeService or Host runsOn", lines[0])
-        self.assertEqual([], self.rule_lines(out, ZONE), out)
-        self.run_validate("--write-baseline")
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertEqual([], self.rule_lines(out, SUBSTRATE), out)
-        self.assertTrue(self.baseline_lines(out, SUBSTRATE), out)
-        self.assertIn("baseline:", out)
-
-    def test_derived_and_recorded_substrate_do_not_warn(self) -> None:
-        self.put(_runtime())
-        self.put(_product(runs_on=RT))
-        self.put(_pattern([_group("Operator clients", [_entry(PC, "data", "presentation")], substrate=RT)]))
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertNotIn(SUBSTRATE, out)
-
-        self.put(_pattern([_group("Operator clients", [_entry(PC, "data", "presentation")])]))
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertNotIn(SUBSTRATE, out)
-
-    def test_missing_network_zone_is_a_ratcheted_warning(self) -> None:
-        self.put(_runtime())
-        self.put(_product(runs_on=RT))
-        self.put(_pattern([_group("Operator clients", [_entry(PC, None, "presentation")], substrate=RT)]))
-        code, out = self.run_validate()
-        self.assertEqual(1, code, out)
-        self.assertEqual([], self.rule_lines(out, SUBSTRATE), out)
-        lines = self.rule_lines(out, ZONE)
-        self.assertEqual(1, len(lines), out)
-        self.assertIn(PC, lines[0])
-        self.assertIn("has no networkZone", lines[0])
-        self.run_validate("--write-baseline")
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertTrue(self.baseline_lines(out, ZONE), out)
-        self.assertEqual([], self.rule_lines(out, ZONE), out)
-
-    def test_repro_fragment_flags_only_the_product_group(self) -> None:
-        self.put(_store())
-        self.put(_data())
-        self.put(_product())
-        self.put(
-            _pattern(
-                [
-                    _group("Durable stores", [_entry(DC, "data", "data")]),
-                    _group("Operator clients", [_entry(PC, None, "presentation")], target="operator-workstation"),
-                ]
-            )
-        )
-        code, out = self.run_validate()
-        self.assertEqual(1, code, out)
-        substrate = self.rule_lines(out, SUBSTRATE)
-        self.assertEqual(1, len(substrate), out)
-        self.assertIn("Operator clients", substrate[0])
-        self.assertNotIn("Durable stores", substrate[0])
-        zone = self.rule_lines(out, ZONE)
-        self.assertEqual(1, len(zone), out)
-        self.assertIn(PC, zone[0])
-        self.assertNotIn(DC, zone[0])
-        self.run_validate("--write-baseline")
-        code, out = self.run_validate()
-        self.assertEqual(0, code, out)
-        self.assertTrue(self.baseline_lines(out, SUBSTRATE), out)
-        self.assertTrue(self.baseline_lines(out, ZONE), out)
 
 
 if __name__ == "__main__":

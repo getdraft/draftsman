@@ -3488,9 +3488,10 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
                     pools[prev_uid]["bottom"] = band
                 gy = band.hi
                 n_lines = _wrap_to(g.group, group_w)
-                c_lines = _wrap_to(g.caption, group_w) if g.caption else []
-                caption_span = (20 + DEPLOY_LINE_H * (len(c_lines) - 1)) if c_lines else 0
-                g_head = 18 + DEPLOY_LINE_H * (len(n_lines) - 1) + caption_span + 12
+                # An omitted caption still holds one line. Dropping the gap phrase then
+                # does not move the boxes that sit under the group name.
+                c_lines = _wrap_to(g.caption, group_w) if g.caption else [""]
+                g_head = 18 + DEPLOY_LINE_H * (len(n_lines) - 1) + 20 + DEPLOY_LINE_H * (len(c_lines) - 1) + 12
                 gx = tx + DEPLOY_PAD
                 first_time = bool(g.uid) and g.uid not in rects
                 if first_time:
@@ -3622,16 +3623,14 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
                 if first_time:
                     rects[g.uid] = (gx, gy, group_w, group_h)
                 cap_y = gy + 18 + DEPLOY_LINE_H * (len(n_lines) - 1) + 20
+                drawn_captions = [line for line in c_lines if line]
                 captions.extend((gx + 10, gy + 18 + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(n_lines))
-                if c_lines:
-                    captions.extend((gx + 10, cap_y + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(c_lines))
+                captions.extend((gx + 10, cap_y + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(drawn_captions))
                 texts = "".join(
                     f'<text class="gl" x="{gx + 10}" y="{gy + 18 + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(n_lines)
+                ) + "".join(
+                    f'<text class="gc" x="{gx + 10}" y="{cap_y + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(drawn_captions)
                 )
-                if c_lines:
-                    texts += "".join(
-                        f'<text class="gc" x="{gx + 10}" y="{cap_y + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(c_lines)
-                    )
                 ident = f' data-id="{xml_text(g.uid)}"' if g.uid else ""
                 cls = "group" + (" dashed" if g.derived else "")
                 cls += " ret" if g.life == "retired" else " dep" if g.life == "deprecated" else ""

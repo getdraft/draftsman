@@ -4391,7 +4391,7 @@ EXAMPLES_BASE_SVG_SHA256 = {
     ("STCK000001-SDP1", "logical"): "69525c1f5b165f0034fcc651deb6b5ac85a60c047a904b239e9f2a3f6b2d9112",
     # Deployment bytes moved when groups that place no product component stopped
     # carrying the "substrate not recorded" caption (#499). The logical view is unchanged.
-    ("STCK000001-SDP1", "deployment"): "32371ada9ca6683bac3fd0200b4e63caa56d6f4a90e20cc4f9d74bdb39dbc5a7",
+    ("STCK000001-SDP1", "deployment"): "b203b71b4a25ae49c6c3934a7bac3ce1e1c4fb9fbc7288eb72dd199ebf72b070",
 }
 # The examples' only multi-interface component, the OpenStack Ops Console (01KSE5V73Z-Q0A0), is drawn by no examples
 # pattern today, so no pattern is exempt; the test fails if one starts drawing it without being named here.
