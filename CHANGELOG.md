@@ -1,29 +1,51 @@
-## 1.22.5 - 2026-11-30
+## Unreleased
 
 ### Compatibility Impact
 
-- No schema change. `substrate` and `networkZone` stay optional. Two new ratcheted rules, `sdp-product-substrate` and `sdp-network-zone`, fail a new or edited pattern that places product components with no recorded or agreed runtime or host, or that places an object with no `networkZone`. An unchanged pattern stays a `baseline:` warning after `validate.py --write-baseline`. A deployment diagram no longer prints `substrate not recorded` on a service group that places no product components. The caption line stays blank, so the boxes under that group do not move.
+- No schema change. `substrate` and `networkZone` stay optional. Two new ratcheted rules, `sdp-product-substrate` and `sdp-network-zone`, fail a new or edited pattern that places product components with no recorded or agreed runtime or host, or that places an object with no `networkZone`. An unchanged pattern stays a `baseline:` warning after `validate.py --write-baseline`. The 1.22.5 diagram caption change is unchanged.
 
 ### Added
 
 - Ratcheted rules `sdp-product-substrate` and `sdp-network-zone` in `framework/tools/validate.py`. The substrate rule's baseline hash covers the pattern and the placed components it reads, so editing a component `runsOn` re-arms that rule. The zone rule uses the pattern's own hash.
-- Tests for a data-only group with resolved stores, a data-only group missing `runsOn`, a product group with and without a derivable substrate, a placed object missing `networkZone`, and the issue 499 reproduction fragment. The validation cases check the unbaselined error and the `baseline:` warning.
+- Validation tests for a data-only group, a product group with and without a derivable substrate, a placed object missing `networkZone`, and the issue 499 reproduction fragment. They check the unbaselined error and the `baseline:` warning.
+
+### Changed
+
+- The `draftsman-diagram` and `draftsman-author` skills name the two ratcheted rules.
+- The diagram fixture baseline records the new rules for patterns that already omit a substrate or a zone. The examples catalog does not violate either rule, so its baseline is unchanged.
+
+### Fixed
+
+- `validate.py` did not report a product-component group with no substrate and no agreed runtime or host, or a placed object with no `networkZone`. Both are now ratcheted findings. Fixes #499.
+
+### Migration Notes
+
+- After this version is vendored, run `python3 .draft/framework/tools/validate.py --workspace . --write-baseline` and commit `.draft/validation-baseline.yaml` if the command adds entries. That keeps existing product-group and zone gaps as `baseline:` warnings. A pattern you then edit must record the substrate or an agreed runtime or host `runsOn`, and a `networkZone` on each placed object, or validation fails.
+- Diagram pages do not need another rebuild for this change. The caption behavior shipped in 1.22.5.
+
+## 1.22.5 - 2026-11-30
+
+### Compatibility Impact
+
+- No schema or validation change. A deployment diagram no longer prints `substrate not recorded` on a service group that places no product components. The caption line stays blank, so the boxes under that group do not move. `substrate not recorded` remains when product components are placed and no runtime or host is recorded or derivable.
+
+### Added
+
+- Diagram tests for a data-only group with resolved stores, a data-only group missing `runsOn`, a product group with and without a derivable substrate, a placed object missing `networkZone`, and the issue 499 reproduction fragment.
 
 ### Changed
 
 - `generate_diagram.py` omits the substrate caption text when a service group places no product components. The blank caption line stays, so the boxes under that group do not move.
 - The diagram page has a Warnings section when the generator reported any. Missing product-group substrate and a missing `networkZone` are warnings, in the same way as `data store not recorded`.
-- The `draftsman-diagram` and `draftsman-author` skills describe the caption, the diagram warnings, and the two ratcheted rules.
-- The diagram fixture baseline records the new rules for patterns that already omit a substrate or a zone. The examples catalog does not violate either rule, so its baseline is unchanged.
+- The `draftsman-diagram` skill describes the caption and those warnings.
 
 ### Fixed
 
-- A service group of only data components, each with a resolved data-store `runsOn`, was captioned `substrate not recorded` even though those stores were already drawn as inner containers. Product-component groups with no substrate, and placed objects with no `networkZone`, produced captions but no diagram warning and no validation finding. Fixes #499.
+- A service group of only data components, each with a resolved data-store `runsOn`, was captioned `substrate not recorded` even though those stores were already drawn as inner containers. Product-component groups with no substrate, and placed objects with no `networkZone`, produced captions but no diagram warning. Part of #499.
 
 ### Migration Notes
 
-- After this version is vendored, run `python3 .draft/framework/tools/validate.py --workspace . --write-baseline` and commit `.draft/validation-baseline.yaml` if the command adds entries. That keeps existing product-group and zone gaps as `baseline:` warnings. A pattern you then edit must record the substrate or an agreed runtime or host `runsOn`, and a `networkZone` on each placed object, or validation fails.
-- Rebuild published diagram pages on the next browser generation. Data-only groups lose the `substrate not recorded` caption. Groups that place product components and still have no substrate keep the caption and appear in the page's Warnings section.
+- No validation migration. Rebuild published diagram pages on the next browser generation. Data-only groups lose the `substrate not recorded` caption. Groups that place product components and still have no substrate keep the caption and appear in the page's Warnings section.
 
 ## 1.22.4 - 2026-11-26
 
