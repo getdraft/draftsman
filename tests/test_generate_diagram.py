@@ -998,9 +998,12 @@ class InfrastructureReviewFixTests(unittest.TestCase):
         ]
         model = model_of(objects)
         data = next(c for c in model.containers if c.group == "Data")
-        self.assertEqual((data.uid, data.derived, data.caption), ("", False, "substrate not recorded"))
+        self.assertEqual((data.uid, data.derived, data.caption), ("", False, ""))
         self.assertEqual(self.stores_of(model)[1][2], [("S-1", "Ledger Store", ["D-1", "D-2"])])
-        self.assertEqual([w for w in model.warnings if "substrate" in w and "derived" not in w and "tier" not in w], [])
+        self.assertEqual(
+            [w for w in model.warnings if "substrate" in w and "derived" not in w and "tier" not in w],
+            ["substrate not recorded: App places product components and no runtime or host is recorded"],
+        )
         self.assertFalse(any("data_store_service" in w for w in model.warnings))
         # A product component without runsOn must not pull the whole group into a store container.
         mixed = [*objects[:-1], component("C-2", "Loose"), pattern({"Data": ["S-1", "D-1", "C-2"]})]
@@ -1077,7 +1080,8 @@ class InfrastructureReviewRoundTwoTests(unittest.TestCase):
             pattern({"App": ["C-1"], "Data": ["D-1"]}),
         ])
         data = next(c for c in alone.containers if c.group == "Data")
-        self.assertEqual(data.caption, "substrate not recorded")
+        self.assertEqual(data.caption, "")
+        self.assertFalse([w for w in alone.warnings if w.startswith("substrate not recorded") and "Data" in w])
         self.assertEqual([(st.uid, st.name, st.members) for lane in data.lanes for st in lane.stores], [("", "data store not recorded", ["D-1"])])
         self.assertFalse([w for w in alone.warnings if "unknown substrate" in w])
         self.assertEqual(len([w for w in alone.warnings if w.startswith("data store not recorded")]), 1)
@@ -1517,9 +1521,11 @@ class LaterStoryTests(unittest.TestCase):
                 "substrate Store (DST-1) has type data_store_service; expected runtime_service or host",
                 "unknown substrate uid 'FX-MISSING' in Zeta",
                 "unknown substrate uid 'FX-MISSING' in alpha",
+                "zone not recorded: Alpha (P-1) has no networkZone",
+                "zone not recorded: Beta (P-2) has no networkZone",
             ],
         )
-        self.assertEqual(model.warning_count_line, "3 warnings")
+        self.assertEqual(model.warning_count_line, "5 warnings")
 
     def test_substrate_placed_in_other_group_is_not_a_lane_member(self) -> None:
         objects = [
@@ -1777,7 +1783,7 @@ class LaterStoryTests(unittest.TestCase):
         model = generate_diagram.build_diagram_model(catalog, catalog[FIXTURE_SDP], False)
         svg = deployment_svg(catalog, FIXTURE_SDP)
         captions = re.findall(r'class="gc"[^>]*>([^<]*)<', svg)
-        self.assertEqual(captions, [xml_unescape(c.caption) for c in model.containers if c.drawn])
+        self.assertEqual(captions, [xml_unescape(c.caption) for c in model.containers if c.drawn and c.caption])
         self.assertIn("substrate not recorded", captions)
         objects = [
             plain("RTC-1", "runtime_service", "Cluster"),
@@ -3379,7 +3385,12 @@ class LaterStoryTests(unittest.TestCase):
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                 generate_diagram.main(["--workspace", str(workspace), "--output", str(Path(tmp) / "p.html")])
-        self.assertEqual(err.getvalue(), "0 warnings\n")
+        self.assertEqual(
+            err.getvalue(),
+            "2 warnings\n"
+            "substrate not recorded: Group places product components and no runtime or host is recorded\n"
+            "zone not recorded: Alpha (A-1) has no networkZone\n",
+        )
 
     def test_pin_script_cross_figure(self) -> None:
         page, _ = generate_diagram.build(FIXTURE, FIXTURE_SDP)
@@ -4378,7 +4389,9 @@ class EdgeDeviceChainTests(unittest.TestCase):
 # named in EXAMPLES_MULTI_INTERFACE_PATTERNS; every other pattern must render byte for byte as it did at the base.
 EXAMPLES_BASE_SVG_SHA256 = {
     ("STCK000001-SDP1", "logical"): "69525c1f5b165f0034fcc651deb6b5ac85a60c047a904b239e9f2a3f6b2d9112",
-    ("STCK000001-SDP1", "deployment"): "8ff58f41a5cff57a249e9cbe38c8e4a4f43cbd8549e3ba1c89c2f07f2587b1c2",
+    # Deployment bytes moved when groups that place no product component stopped
+    # carrying the "substrate not recorded" caption (#499). The logical view is unchanged.
+    ("STCK000001-SDP1", "deployment"): "32371ada9ca6683bac3fd0200b4e63caa56d6f4a90e20cc4f9d74bdb39dbc5a7",
 }
 # The examples' only multi-interface component, the OpenStack Ops Console (01KSE5V73Z-Q0A0), is drawn by no examples
 # pattern today, so no pattern is exempt; the test fails if one starts drawing it without being named here.
@@ -4772,7 +4785,11 @@ class DiagramLayoutTests(unittest.TestCase):
         dm = generate_diagram.diagram_of(model)
         self.assertIn("<svg", generate_diagram.render_logical_svg(dm))
         self.assertIn("<svg", generate_diagram.render_deployment_svg(dm))
-        self.assertEqual(generate_diagram.render_page(model, dm).count("layout position for undrawn object"), 0)
+        page = generate_diagram.render_page(model, dm)
+        self.assertEqual(page.count("layout position for undrawn object"), 1)
+        self.assertIn("<h2>Warnings</h2>", page)
+        self.assertNotIn("layout position for undrawn object", figure_of(page, "fig-logical"))
+        self.assertNotIn("layout position for undrawn object", figure_of(page, "fig-deployment"))
 
     def test_layout_never_changes_band_or_lane(self) -> None:
         catalog = load_catalog(FIXTURE)

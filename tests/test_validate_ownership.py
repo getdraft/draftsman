@@ -124,7 +124,10 @@ class OwnershipRuleTests(unittest.TestCase):
         self.assertEqual(1, len(self.rule_lines(out, PLACEMENT)), out)
         self.run_validate("--write-baseline")
         entries = yaml.safe_load((self.ws / ".draft" / "validation-baseline.yaml").read_text())["entries"]
-        self.assertEqual([(PLACEMENT, SDP)], [(e["rule"], e["uid"]) for e in entries])
+        self.assertEqual(
+            [("sdp-network-zone", SDP), (PLACEMENT, SDP)],
+            [(e["rule"], e["uid"]) for e in entries],
+        )
         _, out = self.run_validate()
         self.assertEqual([], self.rule_lines(out, PLACEMENT), out)
         self.assertTrue(self.baseline_lines(out, PLACEMENT), out)

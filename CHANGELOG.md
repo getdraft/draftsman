@@ -1,3 +1,30 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema change. `substrate` and `networkZone` stay optional. Two new ratcheted rules, `sdp-product-substrate` and `sdp-network-zone`, report a product-component group with no recorded or agreed RuntimeService or Host, and a placed object with no `networkZone`. An existing pattern that already has the gap stays a `baseline:` warning after `validate.py --write-baseline`. A new or edited pattern that still has the gap fails validation, as with every ratcheted rule. A deployment diagram no longer captions a service group `substrate not recorded` when that group places no product components.
+
+### Added
+
+- Ratcheted rules `sdp-product-substrate` and `sdp-network-zone` in `framework/tools/validate.py`. The substrate rule's baseline hash covers the pattern and the placed components it reads, so editing a component `runsOn` re-arms that rule. The zone rule uses the pattern's own hash.
+- Tests for a data-only group with resolved stores, a data-only group missing `runsOn`, a product group with and without a derivable substrate, a placed object missing `networkZone`, and the issue 499 reproduction fragment.
+
+### Changed
+
+- `generate_diagram.py` omits the substrate caption when a service group places no product components, and it no longer reserves a caption line for that case. `substrate not recorded` remains when product components are placed and no runtime or host is recorded or derivable.
+- The diagram page has a Warnings section when the generator reported any. Missing product-group substrate and a missing `networkZone` are warnings, in the same way as `data store not recorded`.
+- The `draftsman-diagram` and `draftsman-author` skills describe the caption and the two rules.
+- The diagram fixture baseline records the new rules for patterns that already omit a substrate or a zone. The examples catalog does not violate either rule, so its baseline is unchanged.
+
+### Fixed
+
+- A service group of only data components, each with a resolved data-store `runsOn`, was captioned `substrate not recorded` even though those stores were already drawn as inner containers. Product-component groups with no substrate, and placed objects with no `networkZone`, produced captions but no warning and no validation finding. Fixes #499.
+
+### Migration Notes
+
+- After this version is vendored, run `python3 .draft/framework/tools/validate.py --workspace . --write-baseline` and commit `.draft/validation-baseline.yaml` if the command adds entries. That keeps existing product-group and zone gaps as `baseline:` warnings. A pattern you then edit must record the substrate or an agreed runtime or host `runsOn`, and a `networkZone` on each placed object, or validation fails.
+- Rebuild published diagram pages on the next browser generation. Data-only groups lose the `substrate not recorded` caption. Groups that place product components and still have no substrate keep the caption and appear in the page's Warnings section.
+
 ## 1.22.4 - 2026-11-26
 
 ### Compatibility Impact
