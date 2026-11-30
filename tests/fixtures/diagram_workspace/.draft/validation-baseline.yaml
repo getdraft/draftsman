@@ -373,6 +373,12 @@ entries:
 - rule: relationship-target-interface
   uid: FXKED00100-0001
   hash: 2216d5a97a876955d292aca29b66fd611ec6d122e170fb1144f11787db78a508
+- rule: sdp-network-zone
+  uid: FXSDP00001-0001
+  hash: ed90e61ab6c9426b729c815f5b93dd7cbbd2897c3aab611a8c6fee141fa8b377
+- rule: sdp-network-zone
+  uid: FXSDP00002-0001
+  hash: 3fb4e0cc7e2774bcf1e37fd41715de8d317f8d4fd6974912017b483abf209417
 - rule: sdp-placement-types
   uid: FXSDP00001-0001
   hash: ed90e61ab6c9426b729c815f5b93dd7cbbd2897c3aab611a8c6fee141fa8b377
@@ -382,3 +388,6 @@ entries:
 - rule: sdp-placement-types
   uid: FXSDP00003-0001
   hash: beb24ecbf5ad1ca1df0094051c1cf124d3ce10c110610729f879870caaabd3b5
+- rule: sdp-product-substrate
+  uid: FXSDP00001-0001
+  hash: 5a6c9b056798d8c3372abea41f6cf7a136895b513354a80e1a6a190f6d5ed636
