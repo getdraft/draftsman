@@ -16,7 +16,9 @@ What is drawn comes only from the catalog:
 
 * In the deployment view, a deployment target holds the service groups recorded
   for it, each group is a container captioned with its substrate, and network
-  zone lanes hold the placed objects.
+  zone lanes hold the placed objects. ``substrate not recorded`` is used only
+  when the group places product components and no runtime or host is recorded
+  or derivable. A group with no product components omits that caption.
 * In the logical view, one box per object in the pattern's scope, in bands by tier.
 * One arrow per ``relationship`` object or recorded ``runtimeSpec.dependencies``
   entry whose source and target are both drawn. A component with no recorded
@@ -28,9 +30,10 @@ runtime, network, AI gateway or host object. Objects that only call into the pat
 Derived ``runs on`` relationships never extend the scope.
 
 The page holds the logical application diagram and the deployment pattern diagram
-(two inline SVG figures that pin together), then the recorded relationships,
-conflicts, characteristics, open questions and an inventory of every in-scope
-object. The framework version appears only in the footer.
+(two inline SVG figures that pin together), then a Warnings section when the
+generator reported any, the recorded relationships, conflicts, characteristics,
+open questions and an inventory of every in-scope object. The framework version
+appears only in the footer.
 """
 from __future__ import annotations
 
@@ -747,6 +750,10 @@ class Model:
             if (_endpoint(rel, "source") in placed or _endpoint(rel, "target") in placed) and id(rel) not in drawn
         )
 
+    def _places_product(self, uids: list[str]) -> bool:
+        """True when this group's first placements include a product component."""
+        return any(self.catalog[uid].get("type") == "product_component" for uid in uids)
+
     def _derive_substrate(self, uids: list[str]) -> str:
         """D7: the runsOn target that every placed component recording runsOn agrees on, else ''.
 
@@ -834,7 +841,16 @@ class Model:
             derived = bool(sub_uid) and not recorded
             container_uid = ""
             if not sub_uid:
-                caption = "substrate not recorded"
+                # A substrate hosts the group's product components. Data components record
+                # their store through runsOn, so a group with no product components is not
+                # missing a substrate even when every runsOn is a data store (or absent).
+                if self._places_product(group["uids"]):
+                    caption = "substrate not recorded"
+                    self.warnings.append(
+                        f"substrate not recorded: {group_name} places product components and no runtime or host is recorded"
+                    )
+                else:
+                    caption = ""
             elif sub_uid not in catalog:
                 caption = f"substrate not found: {sub_uid}"
                 self.warnings.append(f"unknown substrate uid '{sub_uid}' in {group_name}")
@@ -929,6 +945,9 @@ class Model:
                     store_unrecorded.append(store)
             for zone in undeclared:
                 self.warnings.append(f"undeclared network zone: {zone} in {group_name}")
+            for uid in group["uids"]:
+                if not zone_of.get(uid):
+                    self.warnings.append(f"zone not recorded: {self.name(uid)} ({uid}) has no networkZone")
             lanes = [
                 DiagramLane(
                     zone=zone,
@@ -1690,6 +1709,9 @@ def render_page(model: Model, dm: DiagramModel, back_link: str | None = None, ed
         + empty_groups_html(model)
         + "</section>",
     ]
+    if model.warnings:
+        items = "".join(f"<li>{E(warning)}</li>" for warning in model.warnings)
+        parts.append(f'<section class="sec"><h2>Warnings</h2><ul class="q">{items}</ul></section>')
     if model.relationship_rows:
         parts.append(
             '<section class="sec"><h2>Recorded relationships</h2><div class="tw"><table><thead><tr>'
@@ -3466,7 +3488,9 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
                     pools[prev_uid]["bottom"] = band
                 gy = band.hi
                 n_lines = _wrap_to(g.group, group_w)
-                c_lines = _wrap_to(g.caption, group_w)
+                # An omitted caption still holds one line. Dropping the gap phrase then
+                # does not move the boxes that sit under the group name.
+                c_lines = _wrap_to(g.caption, group_w) if g.caption else [""]
                 g_head = 18 + DEPLOY_LINE_H * (len(n_lines) - 1) + 20 + DEPLOY_LINE_H * (len(c_lines) - 1) + 12
                 gx = tx + DEPLOY_PAD
                 first_time = bool(g.uid) and g.uid not in rects
@@ -3599,12 +3623,13 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
                 if first_time:
                     rects[g.uid] = (gx, gy, group_w, group_h)
                 cap_y = gy + 18 + DEPLOY_LINE_H * (len(n_lines) - 1) + 20
+                drawn_captions = [line for line in c_lines if line]
                 captions.extend((gx + 10, gy + 18 + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(n_lines))
-                captions.extend((gx + 10, cap_y + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(c_lines))
+                captions.extend((gx + 10, cap_y + DEPLOY_LINE_H * k - 11, len(line) * DEPLOY_CHAR_W + 4, 12) for k, line in enumerate(drawn_captions))
                 texts = "".join(
                     f'<text class="gl" x="{gx + 10}" y="{gy + 18 + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(n_lines)
                 ) + "".join(
-                    f'<text class="gc" x="{gx + 10}" y="{cap_y + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(c_lines)
+                    f'<text class="gc" x="{gx + 10}" y="{cap_y + DEPLOY_LINE_H * k}">{xml_text(line)}</text>' for k, line in enumerate(drawn_captions)
                 )
                 ident = f' data-id="{xml_text(g.uid)}"' if g.uid else ""
                 cls = "group" + (" dashed" if g.derived else "")

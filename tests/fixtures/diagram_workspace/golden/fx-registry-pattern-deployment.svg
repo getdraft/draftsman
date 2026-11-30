@@ -9,12 +9,12 @@
 <g class="node" data-id="FXPRD00010-0001"><title>FX Shared Ledger</title><rect class="box" x="50" y="220" width="200" height="60" rx="6"/><rect class="chip chip-component" x="58" y="225" width="60" height="13" rx="3"/><text class="chip-t" x="64" y="235">component</text><text class="tech-line" x="124" y="235">Java</text><text class="ttl" x="150" y="257" text-anchor="middle">FX Shared Ledger</text></g>
 </g>
 </g>
-<g class="group" data-group="Ledger Edge"><title>Ledger Edge</title><rect class="grp" x="30" y="380" width="520" height="240" rx="6"/><text class="gl" x="40" y="398">Ledger Edge</text><text class="gc" x="40" y="418">substrate not recorded</text>
+<g class="group" data-group="Ledger Edge"><title>Ledger Edge</title><rect class="grp" x="30" y="380" width="520" height="240" rx="6"/><text class="gl" x="40" y="398">Ledger Edge</text>
 <g class="zlane" data-zone=""><rect class="zl" x="40" y="430" width="500" height="180" rx="5"/><text class="zc" x="50" y="449">zone not recorded</text>
 <g class="node" data-id="FXNET00002-0001"><title>FX Ledger Gateway</title><rect class="box" x="50" y="490" width="200" height="60" rx="6"/><rect class="chip chip-network" x="58" y="495" width="49" height="13" rx="3"/><text class="chip-t" x="64" y="505">network</text><text class="tech-line" x="113" y="505">FX Gateway</text><text class="ttl" x="150" y="527" text-anchor="middle">FX Ledger Gateway</text></g>
 </g>
 </g>
-<g class="group" data-group="Ledger Store"><title>Ledger Store</title><rect class="grp" x="30" y="650" width="520" height="980" rx="6"/><text class="gl" x="40" y="668">Ledger Store</text><text class="gc" x="40" y="688">substrate not recorded</text>
+<g class="group" data-group="Ledger Store"><title>Ledger Store</title><rect class="grp" x="30" y="650" width="520" height="980" rx="6"/><text class="gl" x="40" y="668">Ledger Store</text>
 <g class="zlane" data-zone="fx-data"><rect class="zl" x="40" y="700" width="500" height="760" rx="5"/><text class="zc" x="50" y="719">FX Data Zone (data)</text>
 <g class="group store" data-id="FXDST00002-0001" data-group="FX Ledger Store"><title>FX Ledger Store</title><rect class="grp" x="50" y="790" width="480" height="200" rx="6"/><text class="gl" x="60" y="808">FX Ledger Store</text><rect class="chip chip-data-store" x="60" y="814" width="66" height="13" rx="3"/><text class="chip-t" x="66" y="824">data store</text>
 <g class="node" data-id="FXDCP00002-0001"><title>FX Ledger Entries</title><rect class="box" x="60" y="900" width="200" height="60" rx="6"/><rect class="chip chip-data" x="68" y="905" width="33" height="13" rx="3"/><text class="chip-t" x="74" y="915">data</text><text class="tech-line" x="107" y="915">FX Ledger DB</text><text class="ttl" x="160" y="937" text-anchor="middle">FX Ledger Entries</text></g>

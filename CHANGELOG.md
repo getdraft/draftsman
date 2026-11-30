@@ -1,3 +1,27 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema or validation change. A deployment diagram no longer prints `substrate not recorded` on a service group that places no product components. The caption line stays blank, so the boxes under that group do not move. `substrate not recorded` remains when product components are placed and no runtime or host is recorded or derivable.
+
+### Added
+
+- Diagram tests for a data-only group with resolved stores, a data-only group missing `runsOn`, a product group with and without a derivable substrate, a placed object missing `networkZone`, and the issue 499 reproduction fragment.
+
+### Changed
+
+- `generate_diagram.py` omits the substrate caption text when a service group places no product components. The blank caption line stays, so the boxes under that group do not move.
+- The diagram page has a Warnings section when the generator reported any. Missing product-group substrate and a missing `networkZone` are warnings, in the same way as `data store not recorded`.
+- The `draftsman-diagram` skill describes the caption and those warnings.
+
+### Fixed
+
+- A service group of only data components, each with a resolved data-store `runsOn`, was captioned `substrate not recorded` even though those stores were already drawn as inner containers. Product-component groups with no substrate, and placed objects with no `networkZone`, produced captions but no diagram warning. Part of #499.
+
+### Migration Notes
+
+- No validation migration. Rebuild published diagram pages on the next browser generation. Data-only groups lose the `substrate not recorded` caption. Groups that place product components and still have no substrate keep the caption and appear in the page's Warnings section.
+
 ## 1.22.4 - 2026-11-26
 
 ### Compatibility Impact
