@@ -1,3 +1,13 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation, or catalog-contract change.
+
+### Fixed
+
+- `sdp_sync.py`: the "not auto-merged" warning counts as posted only when `<app-slug>[bot]` wrote it for the same head SHA. Publish also cancels approval-gated validation runs whose conclusion is `action_required`. An invalid validation workflow name no longer stops the pull request from being closed or the receiver commit from being restored. Fixes #494.
+
 ## 1.23.1 - 2026-11-30
 
 ### Compatibility Impact
