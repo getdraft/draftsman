@@ -213,6 +213,41 @@ class PublishTests(unittest.TestCase):
         self.assertIn("Check Catalog", runner.calls[0])
         self.assertEqual(runner.calls[1], ["gh", "run", "cancel", "7"])
 
+    def test_cancel_includes_completed_runs_concluded_action_required(self) -> None:
+        sha = "ab" * 20
+        runs = [
+            {"databaseId": 7, "status": "completed", "conclusion": "action_required", "workflowName": "Validate Catalog", "headSha": sha},
+            {"databaseId": 8, "status": "completed", "conclusion": "success", "workflowName": "Validate Catalog", "headSha": sha},
+        ]
+        calls: list[list[str]] = []
+
+        def runner(args: list[str]) -> subprocess.CompletedProcess:
+            calls.append(list(args))
+            return done(json.dumps(runs)) if args[:3] == ["gh", "run", "list"] else done()
+
+        note = sdp_sync._cancel_validate_runs(runner, [sha])
+        self.assertIn("cancelled Validate Catalog run 7", note)
+        self.assertNotIn("run 8", note)
+        self.assertIn("conclusion", calls[0][calls[0].index("--json") + 1])
+
+    def test_an_invalid_workflow_name_still_closes_the_pull_request_and_restores_the_commit(self) -> None:
+        sha = "ab" * 20
+        pushes: list[list[str]] = []
+
+        def runner(args: list[str]) -> subprocess.CompletedProcess:
+            if args[:2] == ["git", "ls-remote"]:
+                return done(f"{'cd' * 20}\trefs/heads/b\n")
+            if args[:3] == ["gh", "pr", "view"]:
+                return done(sha + "\n")
+            if args[:2] == ["git", "push"]:
+                pushes.append(args)
+            return done()
+
+        with self.assertRaisesRegex(sdp_sync.SyncError, "moved during publish") as ctx:
+            sdp_sync._require_published_head(runner, "b", 5, sha, "bad\nname")
+        self.assertIn("did not cancel", str(ctx.exception))
+        self.assertEqual(len(pushes), 1)
+
     def test_the_validation_workflow_name_comes_from_the_argument_or_the_environment(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"DRAFT_VALIDATE_WORKFLOW": ""}):
             self.assertEqual(sdp_sync._validation_workflow_name(None), "Validate Catalog")
@@ -459,6 +494,7 @@ class RememberingRunner:
         self.inner = ScriptedRunner(replies)
         self.calls: list[list[str]] = []
         self.bodies: list[str] = []
+        self.foreign: list[tuple[str, str]] = []  # (author, body) comments by other accounts
 
     def __call__(self, args: list[str]) -> subprocess.CompletedProcess:
         self.calls.append(list(args))
@@ -466,7 +502,9 @@ class RememberingRunner:
             self.bodies.append(args[args.index("--body") + 1])
             return done()
         if args[:2] == ["gh", "api"] and any(str(arg).endswith("/comments") for arg in args):
-            return done("\n".join(self.bodies))
+            lines = [json.dumps([author, body]) for author, body in self.foreign]
+            lines += [json.dumps([BOT, body]) for body in self.bodies]
+            return done("\n".join(lines))
         return self.inner(args)
 
 
@@ -615,6 +653,23 @@ class MergeTests(unittest.TestCase):
         self.assertIn("must not be merged by hand without a new sync", run.bodies[0])
         self.assertFalse(any("merge_method=squash" in " ".join(call) for call in run.calls))
         self.assertTrue(any("generate_indexes.py" in " ".join(call) for call in run.calls))
+
+    def test_a_preseeded_marker_from_another_account_does_not_suppress_the_warning(self) -> None:
+        replies = confined_replies() + [
+            (f"git rev-parse {SHA}^@", f"{'b' * 40}\n{'c' * 40}\n", 0, ""),
+            ("git -C", " M docs/assets/draft-indexes.json\n", 0, ""),
+        ]
+        run = RememberingRunner(replies)
+        run.foreign.append(("octocat", f"{sdp_sync._NOT_MERGED_MARKER}<!-- head:{SHA} -->"))
+        outcome = merge(run, workspace=self._company())
+        self.assertIn("commented that this head was not auto-merged", outcome["message"])
+        self.assertEqual(len(run.bodies), 1)
+
+    def test_a_new_head_is_warned_about_again(self) -> None:
+        run = RememberingRunner([])
+        run.bodies.append(sdp_sync._NOT_MERGED_MARKER + f"<!-- head:{'d' * 40} -->\nold")
+        self.assertIn("commented", sdp_sync._note_not_auto_merged(run, CENTRAL, 9, APP, SHA))
+        self.assertIn("already notes", sdp_sync._note_not_auto_merged(run, CENTRAL, 9, APP, SHA))
 
     def test_an_updated_head_whose_indexes_match_is_merged(self) -> None:
         run = ScriptedRunner(confined_replies() + [

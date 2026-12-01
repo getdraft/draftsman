@@ -991,7 +991,7 @@ def _cancel_validate_runs(run: Runner, shas: list[str], workflow: str | None = N
     notes: list[str] = []
     for sha in shas:
         proc = run(["gh", "run", "list", "--commit", sha, "--workflow", name,
-                    "--json", "databaseId,status,workflowName,headSha", "--limit", "20"])
+                    "--json", "databaseId,status,conclusion,workflowName,headSha", "--limit", "20"])
         if proc.returncode != 0:
             notes.append(f"could not list {name} runs for {sha} ({_command_detail(proc)})")
             continue
@@ -1013,7 +1013,9 @@ def _cancel_validate_runs(run: Runner, shas: list[str], workflow: str | None = N
             head = str(item.get("headSha") or "").lower()
             if head and head != sha:
                 continue
-            if str(item.get("status") or "") not in _CANCEL_RUN_STATUSES:
+            # An approval-gated run can be status "completed" with conclusion "action_required".
+            if (str(item.get("status") or "") not in _CANCEL_RUN_STATUSES
+                    and str(item.get("conclusion") or "") != "action_required"):
                 continue
             run_id = item.get("databaseId")
             if isinstance(run_id, str) and run_id.isdigit():
@@ -1048,9 +1050,21 @@ def _require_published_head(run: Runner, branch: str, number: int, ours: str, va
     for candidate in (tip, pr_head):
         if candidate and candidate != ours and candidate not in foreign:
             foreign.append(candidate)
-    close_note = _close_replaced_pull_request(run, number, ours, tip, pr_head)
-    cancel_note = _cancel_validate_runs(run, foreign, validate_workflow)
-    _push_sync_branch(run, branch)
+    # Resolve the workflow name first, and restore the receiver commit in a finally, so a bad name or an
+    # unexpected error cannot leave a foreign commit on the branch. A bad name skips the cancel only.
+    try:
+        workflow_name: str | None = _validation_workflow_name(validate_workflow)
+        name_error = ""
+    except SyncError as error:
+        workflow_name, name_error = None, str(error)
+    try:
+        close_note = _close_replaced_pull_request(run, number, ours, tip, pr_head)
+        if workflow_name is None:
+            cancel_note = f"did not cancel validation runs ({name_error})"
+        else:
+            cancel_note = _cancel_validate_runs(run, foreign, workflow_name)
+    finally:
+        _push_sync_branch(run, branch)
     raise SyncError(
         f"the sync branch {branch} moved during publish (pushed {ours}, branch tip {tip or 'unknown'}, "
         f"pull request head {pr_head or 'unknown'}); {close_note}; restored {ours} and refused to publish"
@@ -1202,20 +1216,30 @@ def _updated_head_index_drift(run: Runner, workspace: Path, sha: str) -> str | N
         shutil.rmtree(worktree, ignore_errors=True)
 
 
-def _note_not_auto_merged(run: Runner, central: str, number: int) -> str:
-    """Comment once that this head was not auto-merged and must not be merged by hand.
+def _note_not_auto_merged(run: Runner, central: str, number: int, app_slug: str = "", sha: str = "") -> str:
+    """Comment once per head that this head was not auto-merged and must not be merged by hand.
 
     A later green validation calls merge again. The marker keeps that run from posting a second copy.
+    Only a comment by `<app-slug>[bot]` counts, so another account cannot pre-seed the marker to hide the
+    warning. The head SHA is part of the marker, so a new head is warned about again.
     """
+    marker = _NOT_MERGED_MARKER + (f"<!-- head:{sha} -->" if sha else "")
     body = (
-        f"{_NOT_MERGED_MARKER}\n"
+        f"{marker}\n"
         "This head was not auto-merged and must not be merged by hand without a new sync."
     )
-    listed = run(["gh", "api", f"repos/{central}/issues/{number}/comments", "--paginate", "--jq", ".[].body"])
+    bot = app_bot_login(app_slug).lower() if app_slug else ""
+    listed = run(["gh", "api", f"repos/{central}/issues/{number}/comments", "--paginate",
+                  "--jq", r'.[] | [(.user.login // ""), .body] | @json'])
     if listed.returncode != 0:
         return "the pull request comment was not posted"
-    if _NOT_MERGED_MARKER in (listed.stdout or ""):
-        return "the pull request already notes that this head was not auto-merged"
+    for line in (listed.stdout or "").splitlines():
+        try:
+            author, text = json.loads(line)
+        except (ValueError, TypeError):
+            continue
+        if str(author).lower() == bot and bot and marker in str(text):
+            return "the pull request already notes that this head was not auto-merged"
     posted = run(["gh", "pr", "comment", str(number), "--repo", central, "--body", body])
     if posted.returncode != 0:
         return "the pull request comment failed"
@@ -1290,7 +1314,7 @@ def merge_sync_pull_request(central: str, base: str, sha: str, head: str, run: R
     if author.lower() != bot.lower():
         # Pre-existing sync pull requests were opened by github-actions[bot]. Failing the job on every
         # green validate would block later syncs. Close that pull request once; the next publish opens a new one.
-        noted = _note_not_auto_merged(run, central, number)
+        noted = _note_not_auto_merged(run, central, number, app_slug, sha)
         return {"status": "skipped", "message": f"the pull request was opened by {author or 'unknown'}, not {bot}; "
                 f"close it once so the receiver App can open a new one; {noted}",
                 "pullRequest": {"number": number, "url": url}}
@@ -1312,7 +1336,7 @@ def merge_sync_pull_request(central: str, base: str, sha: str, head: str, run: R
                 "pullRequest": {"number": number, "url": url}, "sha": sha}
     drift = _updated_head_index_drift(run, Path(workspace) if workspace is not None else Path("."), sha)
     if drift:
-        noted = _note_not_auto_merged(run, central, number)
+        noted = _note_not_auto_merged(run, central, number, app_slug, sha)
         return {"status": "skipped", "message": f"{drift}; {noted}", "pullRequest": {"number": number, "url": url}, "sha": sha}
     merge_status, merge_body = _api(run, ["--method", "PUT", f"repos/{central}/pulls/{number}/merge",
                                           "-f", "merge_method=squash", "-f", f"sha={sha}"])
