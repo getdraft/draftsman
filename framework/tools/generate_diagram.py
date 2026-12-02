@@ -714,6 +714,8 @@ class Model:
             # counts. Relationships that name no listener keep their flow and draw exactly as before.
             if target_listener or (not target and called and _is_listener_obj(catalog.get(called))):
                 flow = "outbound"
+            if target_listener:  # #504: the listener is the reference; targetInterface is only a fallback when none is set
+                target_interface = ""
             edge = DiagramEdge(
                 source=source,
                 target=end,
@@ -979,8 +981,12 @@ class Model:
     def _relationship_family(self, edge: DiagramEdge) -> tuple[str | None, str, str]:
         """(protocol family, surface protocol, surface name) an edge speaks to its target.
 
-        The family comes from the target interface the edge names; else from a derived edge's _interface hint, the
+        The family comes from the target listener the edge names; else from the target interface it names; else from a derived edge's _interface hint, the
         target's first surface and the technology in that order; ``other`` matches only itself."""
+        called = self.catalog.get(edge.target_listener) if edge.target_listener else None
+        if isinstance(called, dict) and called.get("type") == "listener" and clean(called.get("protocol")):  # #504: listener first
+            protocol = clean(called.get("protocol"))
+            return family(protocol), protocol, clean(called.get("name"))
         surfaces = declared_interfaces(self.catalog.get(edge.target) or {})
         named = [(n, p) for n, p in surfaces if n == edge.target_interface]
         name, protocol = (named or surfaces[:1] or [("", "")])[0]

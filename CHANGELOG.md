@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema or validation change. Diagram and browser output change only for a relationship that names both `targetListener` and a legacy `targetInterface`.
+
+### Added
+
+- None.
+
+### Changed
+
+- Diagrams read the target listener first: an edge's entrance, label and technology come from its `targetListener`, and `targetInterface` is used only when no `targetListener` is set. The browser Connections table shows the listener first in the Interface column and the interface only as a fallback. Schema and docs wording (product and data component schemas, how-to-add-objects, object-types, software-deployment-patterns, the draftsman-diagram skill) now describes `targetInterface` as optional and deprecated. Follows #506; fixes #504.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- None. `targetInterface` stays accepted; nothing needs to change in existing catalogs.
+
 ## 1.24.0 - 2026-12-02
 
 ### Compatibility Impact

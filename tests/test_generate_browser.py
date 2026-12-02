@@ -552,7 +552,7 @@ class InterfacesExposureBrowserTests(unittest.TestCase):
         self.assertIn("escapeHtml", exposure)
         table = function_source(self.js, "_sdpConnectionsTableMarkup")
         self.assertIn("<th>Interface</th>", table)
-        self.assertIn("escapeHtml(c.targetInterface || '')", table)
+        self.assertIn("escapeHtml(c.targetListener || c.targetInterface || '')", table)
         detail = function_source(self.js, "interfacesListenersMarkup")
         for text in ("raw.interfaces", "raw.listeners", "<th>Path</th>", "<th>Port</th>", "escapeHtml("):
             self.assertIn(text, detail)
@@ -574,7 +574,7 @@ class InterfacesExposureBrowserTests(unittest.TestCase):
                   "const rawDetailObject=o=>JSON.parse(o.detail||'{}');"
                   "const serviceGroupInteractionMarkup=()=>'';"
                   + src + """
-const vm={zones:[],uidToZone:{},connections:[{from:'a',to:'b',protocol:'REST',label:'l',targetInterface:'<api>'},{from:'b',to:'a',protocol:'SQL',label:'m'}]};
+const vm={zones:[],uidToZone:{},connections:[{from:'a',to:'b',protocol:'REST',label:'l',targetInterface:'<api>'},{from:'b',to:'a',protocol:'SQL',label:'m'},{from:'a',to:'b',protocol:'HTTPS',label:'n',targetInterface:'old',targetListener:'LST'}]};
 const sg=[{name:'G',deployableObjects:[{ref:'a',networkZone:'z'}]}];
 const out={
   chain:_sdpGroupsMarkup({serviceGroups:sg,groupExposure:[{state:'devices',devices:['FW','LB<x>']}]},vm),
@@ -597,6 +597,8 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertIn("<th>Interface</th>", out["conn"])
         self.assertIn('<td class="iface-cell">&lt;api></td>', out["conn"])
         self.assertIn('<td class="iface-cell"></td>', out["conn"])
+        self.assertIn('<td class="iface-cell">LST</td>', out["conn"])  # listener first
+        self.assertNotIn(">old<", out["conn"])  # the legacy interface is only a fallback
         for text in ("<td>api</td>", "<td>REST</td>", "<td>/v1</td>", "<td>443</td>", "<td>HTTPS</td>"):
             self.assertIn(text, out["withDetail"])
         self.assertEqual(out["withoutDetail"], "")
@@ -683,6 +685,13 @@ class ListenerBrowserTests(unittest.TestCase):
         self.assertEqual(self.gb.connection_listener({"targetListener": 7}, by_uid), "")
         self.assertEqual(self.gb.connection_listener({}, by_uid), "")
 
+    def test_connection_carries_listener_and_legacy_interface(self) -> None:
+        objects = self.pattern_objects()
+        objects[4] = {**objects[4], "targetInterface": "legacy"}
+        first = self.gb.build_sdp_connections(objects[0], objects)[0]
+        self.assertEqual(first["targetListener"], "L lb (HTTPS 443 /orders)")
+        self.assertEqual(first["targetInterface"], "legacy")  # kept as the fallback label for the browser
+
     def test_owned_listeners_rows_and_order(self) -> None:
         objects = [
             {"uid": "c", "type": "product_component", "name": "C"},
@@ -743,6 +752,25 @@ process.stdout.write(JSON.stringify(out));""")
         self.assertEqual(rows["a"]["ownedListeners"], [])
         self.assertEqual(rows["p"]["ownedListeners"], [])
         self.assertEqual([c["targetListener"] for c in rows["p"]["sdpConnections"]], ["L lb (HTTPS 443 /orders)", "", ""])
+
+
+class TargetInterfaceWordingTests(unittest.TestCase):
+    """#504: no schema, doc or skill says targetInterface is required or ratcheted, or cites the removed rule."""
+
+    FILES = (
+        "framework/schemas/product-component.schema.yaml", "framework/schemas/data-component.schema.yaml",
+        "framework/docs/how-to-add-objects.md", "framework/docs/object-types.md",
+        "framework/docs/software-deployment-patterns.md", "framework/skills/draftsman-diagram/SKILL.md",
+    )
+
+    def test_wording_is_deprecated_not_required(self) -> None:
+        for name in self.FILES:
+            text = (REPO_ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(file=name):
+                self.assertNotIn("relationship-target-interface", text)
+                for line in text.splitlines():
+                    if "targetInterface" in line:
+                        self.assertNotRegex(line.lower(), r"required|ratchet")
 
 
 if __name__ == "__main__":

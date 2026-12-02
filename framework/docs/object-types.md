@@ -57,8 +57,9 @@ examples.
 
 Interfaces and listeners are recorded by different owners. Product teams record
 `interfaces` on a ProductComponent (and optionally on a DataComponent, which
-otherwise has one implicit `data` surface) and `targetInterface` on the
-relationships that use them. The infrastructure team records `listeners`
+otherwise has one implicit `data` surface). A relationship names the exact
+Listener it calls with `targetListener`; `targetInterface` is optional and
+deprecated. The infrastructure team records `listeners`
 (name, protocol, port) on RuntimeService, DataStoreService, NetworkService and
 Host definitions. See [software-deployment-patterns.md](software-deployment-patterns.md).
 

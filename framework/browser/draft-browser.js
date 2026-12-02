@@ -6019,7 +6019,7 @@ function _sdpConnectionsTableMarkup(vm) {
         ${escapeHtml(toSvc.name || c.to)}
       </span></td>
       <td><span class="proto ${proto}">${escapeHtml(c.protocol || '')}</span></td>
-      <td class="iface-cell">${escapeHtml(c.targetInterface || '')}</td>
+      <td class="iface-cell">${escapeHtml(c.targetListener || c.targetInterface || '')}</td>
       <td class="listener-cell">${escapeHtml(c.targetListener || '')}</td>
       <td class="label-cell">${escapeHtml(c.label || '')}</td>
     </tr>`;
