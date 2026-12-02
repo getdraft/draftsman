@@ -5805,6 +5805,7 @@ function _sdpExtractFigureParts(doc, sectionId) {
   wrap.className = 'sec';
   Array.from(sec.children).forEach(child => {
     if (/^H[1-6]$/.test(child.tagName)) return; // the browser section supplies the heading
+    if (child.classList && child.classList.contains('fig-fit-toggle')) return; // standalone page control; the detail page has its own
     wrap.appendChild(document.importNode(child, true));
   });
   return wrap;
@@ -6018,7 +6019,7 @@ function _sdpConnectionsTableMarkup(vm) {
         ${escapeHtml(toSvc.name || c.to)}
       </span></td>
       <td><span class="proto ${proto}">${escapeHtml(c.protocol || '')}</span></td>
-      <td class="iface-cell">${escapeHtml(c.targetInterface || '')}</td>
+      <td class="iface-cell">${escapeHtml(c.targetListener || c.targetInterface || '')}</td>
       <td class="listener-cell">${escapeHtml(c.targetListener || '')}</td>
       <td class="label-cell">${escapeHtml(c.label || '')}</td>
     </tr>`;
