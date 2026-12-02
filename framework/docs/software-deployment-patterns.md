@@ -246,23 +246,18 @@ described. The split is by altitude and by owner.
 | Owner | Records | Where |
 |---|---|---|
 | Product team | `interfaces` (name, protocol, optional path, authentication model) | On a `product_component`, and optionally on a `data_component` |
-| Product team | `targetInterface` | On a `relationship`: the interface of the target it uses |
+| Product team | `targetInterface` (optional, deprecated) | On a `relationship`: the interface of the target it uses, only when it names no `targetListener` |
 | Infrastructure team | `listeners` (name, protocol, port) | On `runtime_service`, `data_store_service`, `network_service` and `host` definitions |
 | Infrastructure team | `fills` | On a reference architecture deployable object entry whose `slot` is an edge slot: the `network_service` that fills it |
 | Product team (exception) | `exposedThrough` | On a service group: a different device chain, a list of `network_service` uids in order, or `none` |
 
-The ratcheted rule `relationship-target-interface` requires a relationship whose
-target is a product component to carry a `targetInterface` that names one of its
-`interfaces`. Existing relationships are baselined in
-`.draft/validation-baseline.yaml`; one you change must be fixed. Data component
-targets and `externalTarget` are exempt. A data component without `interfaces`
-has one implicit surface named `data`. A relationship derived from a
-`runtimeSpec.dependencies[]` entry cannot carry `targetInterface`; its
-`interface` string is used when it equals an interface name of the target, and
-otherwise only as a protocol hint. A `targetInterface` that names a surface the
-target does not have is an error and is never baselined. Where the target has no
-`interfaces` list to check against (a definition, or an `externalTarget`) it is
-a warning.
+`targetListener` is the only reference a relationship needs. `targetInterface`
+is optional and deprecated: it is still accepted, is not required on any
+relationship, and is used only when the relationship names no `targetListener`.
+A data component without `interfaces` has one implicit surface named `data`. A
+relationship derived from a `runtimeSpec.dependencies[]` entry cannot carry
+`targetInterface`; its `interface` string is used when it equals an interface
+name of the target, and otherwise only as a protocol hint.
 
 ### What each view shows
 
@@ -271,7 +266,8 @@ a warning.
   path, then uid; an edge enters through the listener its `targetListener` names
   (a runtime dependency's `interface` may name one too). A box that owns no
   Listener objects keeps one entrance per declared interface, in declared order,
-  and an edge enters through the interface its `targetInterface` names. Either
+  and an edge with no `targetListener` enters through the interface its
+  deprecated `targetInterface` names. Either
   way an edge naming no entrance of its target enters the first. The
   Deployment view uses the same entrances. The Application view never shows a
   port and never shows a device.

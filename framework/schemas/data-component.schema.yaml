@@ -113,7 +113,7 @@ interface:
     authenticationModel: str
     description: str
   fieldDescriptions:
-    name: Name the data surface, such as data, reporting, or change-stream. A relationship names it in targetInterface.
+    name: Name the data surface, such as data, reporting, or change-stream. Prefer a Listener object named by targetListener; targetInterface is optional and deprecated.
     path: Record the schema, database, topic, queue or bucket name when one exists.
     protocol: Use SQL, Redis, Kafka, SQS, SNS, S3, DynamoDB, REST, gRPC, GraphQL, WebSocket, AMQP, SMTP, or other.
     authenticationModel: Use the authentication model that applies to this surface.

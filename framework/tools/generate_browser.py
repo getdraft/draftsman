@@ -724,7 +724,8 @@ def build_sdp_connections(obj: dict[str, Any], all_objects: list[dict[str, Any]]
 def connection_interface(rel: dict[str, Any], target: dict[str, Any] | None) -> str:
     """The interface a connection enters its target through, or "" when none is recorded.
 
-    A relationship's `targetInterface` is used as written. A derived dependency (not a runsOn or host placement
+    A relationship's deprecated `targetInterface` is used as written; the browser shows the listener first and
+    this only as the fallback (draft-browser.js). A derived dependency (not a runsOn or host placement
     fact) cannot carry one; its raw `_interface` counts only when it names a surface the renderer knows on a
     product or data component (generate_diagram.declared_interface_names: the implicit `data` surface exists only
     for a data component that declares no interfaces)."""

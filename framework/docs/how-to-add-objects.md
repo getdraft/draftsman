@@ -215,10 +215,10 @@ legacy content (baselined); `/draft migrate` shows how it would convert them.
 
 - Every relationship sets `targetListener` to the Listener object it calls
   (ratcheted rule `relationship-target-listener`); see Add A Listener.
-- Product team: on a ProductComponent add `interfaces` (name and protocol), and
-  on each relationship that targets a product component set `targetInterface` to
-  the name of an interface it uses (ratcheted rule `relationship-target-interface`;
-  data components and external targets are exempt).
+- Product team: on a ProductComponent add `interfaces` (name and protocol) only
+  when the component defines them itself. `targetListener` is the only reference
+  a relationship needs; `targetInterface` is optional and deprecated, and is
+  used only when a relationship names no `targetListener`.
 - Infrastructure team: add `listeners` (name, protocol, port) to the RuntimeService,
   DataStoreService, NetworkService or Host. On a ReferenceArchitecture, add
   `fills: <network_service uid>` to the deployable object entry whose `slot` is

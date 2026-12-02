@@ -3863,6 +3863,22 @@ class ListenerEntranceTests(unittest.TestCase):
                 self.assertEqual(routes[("PC-3", "PC-2")][-1][0], self.expected_x(rects["PC-2"][0], 3, 1))
                 self.assertEqual(routes[("PC-1", "PC-2")][-1][1], rects["PC-2"][1])
 
+    def test_edge_listener_first_and_interface_only_as_fallback(self) -> None:
+        # a listener plus a legacy targetInterface: the edge keeps the listener only (entrance, family, port)
+        model = model_of(self.objects())
+        edges = {e.uid: e for e in model.edges}
+        self.assertEqual((edges["REL-1"].target_listener, edges["REL-1"].target_interface), ("LS-RPC", ""))
+        self.assertEqual(model._relationship_family(edges["REL-1"]), (generate_diagram.family("gRPC"), "gRPC", "LS-RPC"))
+        # no targetListener: the interface decides exactly as before
+        objects = self.objects()
+        objects[7] = {k: v for k, v in objects[7].items() if k != "targetListener"}
+        legacy = {e.uid: e for e in model_of(objects).edges}["REL-1"]
+        self.assertEqual((legacy.target_listener, legacy.target_interface), ("", "api"))
+        fam, protocol, name = model_of(objects)._relationship_family(legacy)
+        self.assertEqual((fam, protocol, name), (generate_diagram.family("REST"), "REST", "api"))
+        # the listener wins even when the interface names a different protocol
+        self.assertNotEqual(generate_diagram.family("gRPC"), generate_diagram.family("REST"))
+
     def test_a_listener_owned_by_another_object_is_ignored(self) -> None:
         objects = self.objects()
         objects[7] = {**objects[7], "targetListener": "LS-ELSE"}
@@ -4526,6 +4542,12 @@ class ListenerPortTests(unittest.TestCase):
                             self.rel("R2", "SRC", targetListener="LS-RPC", targetInterface="rpc")])
         self.assertEqual(edges["R1"].far_tech, "http 8080")
         self.assertEqual(edges["R2"].far_tech, "gRPC 8092")
+
+    def test_interface_decides_the_port_only_without_a_listener(self) -> None:
+        # the same legacy interface alone: its inbound port by family; with a listener, the listener's port wins
+        edges = self.edges([self.rel("R1", "SRC", targetInterface="rpc"), self.rel("R2", "SRC", targetListener="LS-HTTP", targetInterface="rpc")])
+        self.assertEqual(edges["R1"].far_tech, "gRPC 9091")
+        self.assertEqual(edges["R2"].far_tech, "http 8080")
 
     def test_technology_line_rules_still_apply(self) -> None:
         dc = plain("DC", "data_component", "Orders", runsOn="ST", targetEngine="postgresql")
