@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- Validation is relaxed, not tightened. A relationship no longer needs `targetInterface`, and a `targetInterface` that names no interface of its target no longer fails or warns. No schema field is removed.
+
+### Added
+
+- None.
+
+### Changed
+
+- `targetListener` is the only reference a relationship needs. The `relationship-target-interface` rule is removed: the validator no longer requires `targetInterface` on a relationship to a product component, no longer errors when it names an interface the target lacks, and no longer warns when the target is external or declares no interfaces. `targetInterface` stays accepted and is marked deprecated in `relationship.schema.yaml` and the schema reference. The protocol-family warning now compares `technology` with the `targetListener` protocol, and falls back to the interface protocol only when no `targetListener` is set. Part of #504.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- None. Existing `targetInterface` values keep validating. Baseline entries for `relationship-target-interface` are now dead; remove them from `.draft/validation-baseline.yaml` (or run `validate.py --write-baseline`) to avoid stale-entry warnings.
+
 ## 1.23.2 - 2026-12-01
 
 ### Compatibility Impact

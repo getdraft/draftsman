@@ -61,10 +61,9 @@ fieldDescriptions:
   target: UID of the catalog object receiving the relationship (the callee or consumer). Required when externalTarget is not set.
   externalTarget: Deprecated. Free-text name of an external system with no catalog object (e.g. "LDAP Directory"). Still accepted, but one system gets many spellings and its listeners collapse into one name; record the external party as a system object with listeners and set target and targetListener instead.
   targetInterface: >
-    Name of the target's interface this relationship enters through: an entry of the target's interfaces, or data
-    for a data component without an interfaces list. Rule relationship-target-interface reports an error when the
-    target is a product_component and this is missing or names no interface of the target (ratcheted: existing
-    relationships are baselined). A value on a target that has no interfaces list is a warning. Never a port or host.
+    Deprecated and optional. No longer required, and no longer checked against the target's interfaces: the validator
+    reports nothing about this value. Use targetListener, the reference a relationship uses to name the exact endpoint.
+    When no targetListener is set, the protocol-family warning falls back to the protocol of the named interface.
   targetListener: UID of the listener object this relationship calls, the exact endpoint on the target. Every relationship names one, including data and external targets. For a catalog target the listener must be owned by that target; for an externalTarget any listener UID serves. Rule relationship-target-listener is ratcheted.
   label: Short verb phrase describing the interaction — e.g. "calls", "reads from", "writes to", "sends events to".
   technology: Protocol or technology used — e.g. "HTTPS", "gRPC", "AMQP", "PostgreSQL wire protocol".

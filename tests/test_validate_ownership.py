@@ -215,27 +215,36 @@ class OwnershipRuleTests(unittest.TestCase):
 
 
 TI = "relationship-target-interface"
+TL = "relationship-target-listener"
 COMP2 = "01M7C497N2-MSDX"
 RUNTIME_I = "01M7C497N3-MSDY"
+LST2 = "01M7C497N9-MSE4"
 
 
-class TargetInterfaceRuleTests(unittest.TestCase):
-    """AC2: relationship-target-interface, one case per branch."""
+class TargetListenerOnlyTests(unittest.TestCase):
+    """#504: targetListener is the only reference a relationship needs; targetInterface is deprecated and unchecked."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.ws = Path(self._tmp.name)
         (self.ws / "catalog" / "engineering").mkdir(parents=True)
+        self.v = _validator()
 
     def put(self, obj: Dict[str, Any]) -> None:
         (self.ws / "catalog" / "engineering" / (str(obj["uid"]) + ".yaml")).write_text(
             yaml.safe_dump(obj, sort_keys=True), encoding="utf-8"
         )
 
-    def target(self, typ: str, uid: str = COMP2, **extra: Any) -> None:
+    def target(self, typ: str = "product_component", uid: str = COMP2, **extra: Any) -> None:
         self.put(_obj(COMP, "product_component", "Fx Caller"))
         self.put(_obj(uid, typ, "Fx Target", **extra))
+
+    def listener(self, owner: str = COMP2, protocol: str = "REST") -> None:
+        self.put(_obj(
+            LST2, "listener", "Fx Target Listener", owner={"kind": "product_component", "ref": owner},
+            protocol=protocol, port=443, endpoint="/", authenticationModel="oauth", catalogStatus="stub",
+        ))
 
     def rel(self, target: Optional[str] = COMP2, **extra: Any) -> None:
         fields: Dict[str, Any] = {"source": COMP, "label": "calls", "catalogStatus": "stub"}
@@ -244,170 +253,63 @@ class TargetInterfaceRuleTests(unittest.TestCase):
         fields.update(extra)
         self.put(_obj(REL, "relationship", "Fx Flow", **fields))
 
-    def run_validate(self, *flags: str) -> Tuple[int, str]:
+    def run_validate(self) -> Tuple[int, str]:
         proc = subprocess.run(
-            [sys.executable, str(VALIDATE), "--workspace", str(self.ws), *flags],
+            [sys.executable, str(VALIDATE), "--workspace", str(self.ws), "--no-baseline"],
             capture_output=True, text=True, check=False,
         )
         return proc.returncode, proc.stdout + proc.stderr
 
     @staticmethod
-    def lines(out: str) -> Dict[str, List[str]]:
-        """Rule lines split into errors, warnings and baselined warnings."""
-        result: Dict[str, List[str]] = {"error": [], "warning": [], "baseline": []}
-        section = ""
-        for line in out.splitlines():
-            if line.startswith("Validation failures"):
-                section = "error"
-            elif line.startswith("Validation warnings"):
-                section = "warning"
-            elif line.startswith("- ") and TI in line:
-                key = "baseline" if line.startswith("- baseline:") else section
-                result[key].append(line)
-        return result
+    def rule_lines(out: str, rule: str) -> List[str]:
+        return [line for line in out.splitlines() if line.startswith("- ") and f"[{rule}]" in line]
 
-    IFACES = [{"name": "api", "protocol": "REST"}, {"name": "admin", "protocol": "REST"}]
-
-    # ratcheted branch
-    def test_product_component_without_target_interface_is_a_ratcheted_error(self) -> None:
-        self.target("product_component", interfaces=self.IFACES)
-        self.rel()
-        code, out = self.run_validate()
-        found = self.lines(out)["error"]
-        self.assertEqual(1, len(found), out)
-        for text in ("Fx Flow", "Fx Target", "without a targetInterface", "api, admin", f"[{TI}]"):
-            self.assertIn(text, found[0])
-        self.assertEqual(1, code)
-
-    def test_product_component_with_named_interface_is_clean(self) -> None:
-        self.target("product_component", interfaces=self.IFACES)
-        self.rel(targetInterface="admin")
+    # AC1
+    def test_listener_only_relationship_to_component_without_interfaces_is_clean(self) -> None:
+        self.target()
+        self.listener()
+        self.rel(targetListener=LST2)
         _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
+        self.assertEqual([], self.rule_lines(out, TI), out)
+        self.assertEqual([], self.rule_lines(out, TL), out)
+        self.assertNotIn("targetInterface", out)
 
-    def test_ratcheted_error_is_baselined_then_binds_again_when_touched(self) -> None:
-        self.target("product_component", interfaces=self.IFACES)
-        self.rel()
-        self.run_validate("--write-baseline")
-        entries = yaml.safe_load((self.ws / ".draft" / "validation-baseline.yaml").read_text())["entries"]
-        pairs = [(e["rule"], e["uid"]) for e in entries]
-        self.assertIn((TI, REL), pairs)
-        self.assertEqual({TI, "relationship-target-listener"}, {rule for rule, uid in pairs if uid == REL})
-        _, out = self.run_validate()
-        found = self.lines(out)
-        self.assertEqual([], found["error"], out)
-        self.assertEqual(1, len(found["baseline"]), out)
-        self.rel(notes="touched")
-        code, out = self.run_validate()
-        self.assertEqual(1, len(self.lines(out)["error"]), out)
-        self.assertEqual(1, code)
-        # Fixing the relationship leaves a stale baseline entry as a warning.
-        self.rel(targetInterface="api")
-        _, out = self.run_validate()
-        self.assertIn("stale baseline entry", out)
-        self.assertEqual([], self.lines(out)["error"], out)
-
-    def test_no_baseline_flag_makes_it_an_error_again(self) -> None:
-        self.target("product_component", interfaces=self.IFACES)
-        self.rel()
-        self.run_validate("--write-baseline")
-        code, out = self.run_validate("--no-baseline")
-        self.assertEqual(1, len(self.lines(out)["error"]), out)
-        self.assertEqual(1, code)
-
-    # exemptions
-    def test_data_component_target_needs_no_target_interface(self) -> None:
-        self.target("data_component")
+    # AC2
+    def test_relationship_naming_neither_interface_nor_listener_still_fails_listener_rule(self) -> None:
+        self.target()
         self.rel()
         _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
+        self.assertEqual(1, len(self.rule_lines(out, TL)), out)
+        self.assertEqual([], self.rule_lines(out, TI), out)
 
-    def test_external_target_and_instance_target_need_no_target_interface(self) -> None:
-        self.target("runtime_service", uid=RUNTIME_I)
-        self.rel(target=RUNTIME_I)
-        _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
-        self.rel(target=None, externalTarget="Fx External")
-        _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
+    # AC3
+    def test_target_interface_naming_is_never_reported(self) -> None:
+        cases = [
+            ("product_component", COMP2, {"interfaces": [{"name": "api", "protocol": "REST"}]}, COMP2),
+            ("product_component", COMP2, {}, COMP2),
+            ("data_component", COMP2, {"interfaces": [{"name": "sql", "protocol": "SQL"}]}, COMP2),
+            ("runtime_service", RUNTIME_I, {}, RUNTIME_I),
+            ("runtime_service", RUNTIME_I, {"interfaces": [{"name": "http", "protocol": "HTTP"}]}, RUNTIME_I),
+        ]
+        for typ, uid, extra, target in cases:
+            with self.subTest(typ=typ, extra=extra):
+                self.target(typ, uid, **extra)
+                self.rel(target=target, targetInterface="ghost")
+                _, out = self.run_validate()
+                self.assertNotIn("ghost", out)
+                self.assertNotIn(TI, out)
 
-    def test_derived_relationship_is_exempt(self) -> None:
-        self.put(_obj(COMP, "product_component", "Fx Caller", runtimeSpec={"dependencies": [{"ref": COMP2, "interface": "api"}]}))
-        self.put(_obj(COMP2, "product_component", "Fx Target", interfaces=self.IFACES))
-        _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
-        sys.path.insert(0, str(VALIDATE.parent))
-        try:
-            import validate as v  # noqa: PLC0415
-        finally:
-            sys.path.pop(0)
-        catalog = {COMP2: _obj(COMP2, "product_component", "Fx Target", interfaces=self.IFACES)}
-        derived = _obj(REL, "relationship", "d", source=COMP, target=COMP2, _derived=True, targetInterface="nope")
-        self.assertEqual([], list(v._check_relationship_target_interface(derived, catalog, {})))
-        failures: List[str] = []
-        warnings: List[str] = []
-        v.validate_target_interface(derived, Path("x.yaml"), catalog, failures, warnings)
-        self.assertEqual(([], []), (failures, warnings))
-
-    # unratcheted errors
-    def assert_missing_surface_error(self, out: str, code: int, shown: str) -> None:
-        found = self.lines(out)
-        self.assertEqual(1, len(found["error"]), out)
-        for text in ("Fx Flow", "Fx Target", "'ghost'", shown):
-            self.assertIn(text, found["error"][0])
-        self.assertNotIn(f"[{TI}]", found["error"][0])
-        self.assertEqual(1, code)
-
-    def test_missing_name_on_product_component_is_an_unratcheted_error(self) -> None:
-        self.target("product_component", interfaces=self.IFACES)
-        self.rel(targetInterface="ghost")
-        code, out = self.run_validate()
-        self.assert_missing_surface_error(out, code, "api, admin")
-        self.run_validate("--write-baseline")
-        code, out = self.run_validate()
-        self.assertEqual(1, len(self.lines(out)["error"]), out)
-
-    def test_missing_name_on_data_component_with_interfaces_is_an_error(self) -> None:
-        self.target("data_component", interfaces=[{"name": "sql", "protocol": "SQL"}])
-        self.rel(targetInterface="ghost")
-        code, out = self.run_validate()
-        self.assert_missing_surface_error(out, code, "sql")
-
-    def test_data_component_without_interfaces_accepts_only_data(self) -> None:
-        self.target("data_component")
-        self.rel(targetInterface="data")
-        _, out = self.run_validate()
-        self.assertEqual({"error": [], "warning": [], "baseline": []}, self.lines(out), out)
-        self.rel(targetInterface="ghost")
-        code, out = self.run_validate()
-        self.assert_missing_surface_error(out, code, "data")
-
-    def test_other_target_with_interfaces_lacking_the_name_is_an_error(self) -> None:
-        self.target("runtime_service", uid=RUNTIME_I, interfaces=[{"name": "http", "protocol": "HTTP"}])
-        self.rel(target=RUNTIME_I, targetInterface="ghost")
-        code, out = self.run_validate()
-        self.assert_missing_surface_error(out, code, "http")
-
-    # warnings
-    def test_target_interface_on_target_without_interfaces_list_is_a_warning(self) -> None:
-        self.target("runtime_service", uid=RUNTIME_I)
-        self.rel(target=RUNTIME_I, targetInterface="http")
-        _, out = self.run_validate()
-        found = self.lines(out)
-        self.assertEqual([], found["error"], out)
-        self.assertEqual(1, len(found["warning"]), out)
-        for text in ("Fx Flow", "Fx Target", "'http'"):
-            self.assertIn(text, found["warning"][0])
-
-    def test_target_interface_on_external_target_is_a_warning(self) -> None:
+    def test_target_interface_on_external_target_is_never_reported(self) -> None:
         self.put(_obj(COMP, "product_component", "Fx Caller"))
         self.rel(target=None, externalTarget="Fx External", targetInterface="api")
         _, out = self.run_validate()
-        found = self.lines(out)
-        self.assertEqual([], found["error"], out)
-        self.assertEqual(1, len(found["warning"]), out)
-        for text in ("Fx Flow", "Fx External", "'api'"):
-            self.assertIn(text, found["warning"][0])
+        self.assertNotIn("'api'", out)
+        self.assertNotIn(TI, out)
+
+    def test_rule_is_no_longer_registered_or_implemented(self) -> None:
+        self.assertNotIn(TI, self.v.RATCHET_RULES)
+        self.assertFalse(hasattr(self.v, "validate_target_interface"))
+        self.assertFalse(hasattr(self.v, "_check_relationship_target_interface"))
 
 
 NS1 = "01M7C497N4-MSDZ"
@@ -545,6 +447,34 @@ class ExposureWarningTests(unittest.TestCase):
 
     def test_derived_relationship_never_warns(self) -> None:
         self.assertEqual([], self.family_warnings("REST", "gRPC", derived=True))
+
+    def listener_family_warnings(self, interface_protocol: Optional[str], **rel_extra: Any) -> List[str]:
+        iface = [{"name": "api", "protocol": interface_protocol}] if interface_protocol else []
+        catalog = {
+            COMP2: _obj(COMP2, "product_component", "Fx Target", interfaces=iface),
+            LST2: _obj(LST2, "listener", "Fx Target Listener", owner={"kind": "product_component", "ref": COMP2}, protocol="gRPC"),
+        }
+        rel = _obj(REL, "relationship", "Fx Flow", source=COMP, target=COMP2, technology="REST", **rel_extra)
+        out: List[str] = []
+        self.v.validate_protocol_family(rel, Path("x.yaml"), catalog, out)
+        return out
+
+    def test_family_warning_comes_from_the_target_listener(self) -> None:
+        found = self.listener_family_warnings(None, targetListener=LST2)
+        self.assertEqual(1, len(found), found)
+        self.assertIn("listener 'Fx Target Listener'", found[0])
+        self.assertIn("'gRPC'", found[0])
+
+    def test_listener_wins_over_a_conflicting_interface_protocol(self) -> None:
+        # The interface says REST (matches the technology), the listener says gRPC: only the listener counts.
+        found = self.listener_family_warnings("REST", targetListener=LST2, targetInterface="api")
+        self.assertEqual(1, len(found), found)
+        self.assertIn("listener", found[0])
+
+    def test_interface_protocol_is_the_fallback_without_a_target_listener(self) -> None:
+        found = self.listener_family_warnings("gRPC", targetInterface="api")
+        self.assertEqual(1, len(found), found)
+        self.assertIn("interface 'api'", found[0])
 
     def test_data_component_implicit_surface_uses_target_engine(self) -> None:
         catalog = {COMP2: _obj(COMP2, "data_component", "Fx Data", targetEngine="postgresql")}
@@ -734,31 +664,11 @@ class FixtureBaselineTests(unittest.TestCase):
         self.assertTrue([l for l in out.splitlines() if l.startswith("- baseline:") and "[sdp-placement-types]" in l])
         for rule in ("sdp-placement-types", "relationship-definition-endpoint"):
             self.assertTrue([l for l in out.splitlines() if l.startswith("- baseline:") and f"[{rule}]" in l], rule)
-        self.assertTrue([l for l in out.splitlines() if l.startswith("- baseline:") and "[relationship-target-interface]" in l])
-        self.assertFalse([l for l in errors if "[relationship-target-interface]" in l])
+        self.assertFalse([l for l in out.splitlines() if "[relationship-target-interface]" in l])
         self.assertNotIn("stale baseline entry", out)
         # The fixture deliberately leaves gaps (a placed entry without diagramTier, data components
         # without runsOn) that the diagram tests rely on, so the run exits 1 for those reasons only.
         self.assertEqual(1, code)
-
-    def test_write_baseline_round_trip_records_fixture_target_interface_violations(self) -> None:
-        import shutil
-
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "ws"
-            shutil.copytree(REPO_ROOT / "tests" / "fixtures" / "diagram_workspace", copy)
-            (copy / ".draft" / "validation-baseline.yaml").unlink()
-            _, out = self.run_ws(copy, "--no-baseline")
-            before = [l for l in out.splitlines() if l.startswith("- ") and "[relationship-target-interface]" in l]
-            self.assertTrue(before)
-            self.run_ws(copy, "--write-baseline")
-            entries = yaml.safe_load((copy / ".draft" / "validation-baseline.yaml").read_text())["entries"]
-            recorded = [e for e in entries if e["rule"] == "relationship-target-interface"]
-            self.assertEqual(len(before), len(recorded))
-            _, out = self.run_ws(copy)
-            self.assertFalse(
-                [l for l in out.splitlines() if l.startswith("- ") and not l.startswith("- baseline:") and "[relationship-target-interface]" in l]
-            )
 
     def test_examples_workspace_exits_zero(self) -> None:
         code, out = self.run_ws(REPO_ROOT / "examples", "-q")

@@ -48,12 +48,13 @@ A `relationship` object (`catalog/relationships/`) carries `source`, `target`,
 `targetListener`, `label`, `technology` and `direction`. `flow` defaults to
 `outbound`; `flow: inbound`, `flow: bidirectional` and free-text `externalTarget`
 are deprecated but still accepted (see Deprecated Relationship Fields in the
-Draftsman docs). Its optional
-`targetInterface` is the name of the interface it uses on the target: an entry of
-a product component's `interfaces`, or `data` for a data component's implicit
-surface. Product teams record it; the ratcheted rule `relationship-target-interface`
-requires it when the target is a product component (baselined for existing
-content; data components and external targets are exempt). Derived inline
+Draftsman docs). Its `targetListener` is the only
+reference a relationship needs to name the endpoint it calls. The optional
+`targetInterface` is deprecated but still accepted: the validator no longer
+requires it or checks it against the target's `interfaces`. The
+protocol-family warning compares `technology` with the `targetListener`'s
+protocol, and falls back to the named interface's protocol only when no
+`targetListener` is set. Derived inline
 dependencies use their `interface` string instead. Ports are not recorded on
 relationships: the Deployment view resolves them from the target's `runtimeSpec.ports`
 and from `listeners` that the infrastructure team records on definitions. See
