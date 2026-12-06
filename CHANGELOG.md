@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation, or catalog-contract change; no migration is required. Generated logical and deployment diagrams change only when a target has many closely spaced entrances and a clipped target-end label would otherwise overlap a stub.
+
+### Added
+
+- None.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- `generate_diagram.py`: `_stub_side` no longer forces a 4-character minimum clip when that width would spill a target-end label (`lb-t`) onto an entrance stub. On dense multi-entrance targets (16 entrances at 5 px pitch) the label shortens to the width that stays clear of the stub. Fixes #511.
+
+### Migration Notes
+
+- None. Existing catalogs require no changes; regenerate diagram pages or the browser after refreshing the framework to pick up the tighter clip.
+
 ## 1.25.1 - 2026-12-06
 
 ### Compatibility Impact
