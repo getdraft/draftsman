@@ -2000,7 +2000,7 @@ class LogicalLayout:
     runs: dict[tuple, _Run] = field(default_factory=dict)  # bundle runs by key; see _plan_logical_tracks
     gap_bands: dict[tuple[str, int], tuple[int, int, int]] = field(default_factory=dict)  # D37: px of lb-s band, lb-t band, loop rise
     label_rows: dict[int, int] = field(default_factory=dict)  # edge index -> index among its same-ordered-pair siblings
-    entrance_rows: dict[int, int] = field(default_factory=dict)  # AC9: edge index -> target-end rows below its entrance's block
+    target_label_rows: dict[int, int] = field(default_factory=dict)  # AC9: edge index -> 0-based target-end label row (block offset + per-entrance index)
     gap_tech: set = field(default_factory=set)  # D37: gaps where a labelled edge records a technology (two-line label rows)
     band_starts: set = field(default_factory=set)  # main row index of the first row of every band after the first
 
@@ -2347,8 +2347,9 @@ def _plan_label_bands(model: DiagramModel, layout: LogicalLayout, drawn: list) -
     """D37: each row gap reserves a label band of LABEL_BAND px times the largest same-ordered-pair multiplicity at
     its top (labels of edges leaving the row above) and at its bottom (labels of edges entering the row below), and
     the rise of the self-loops of the row below under the bottom band; tracks run between the bands."""
+    faces = {n.uid: entrance_keys(n) for n in model.nodes}
     layout.label_rows, mult = _label_pairs(drawn)
-    layout.entrance_rows, needs = _entrance_rows(drawn, {n.uid: entrance_keys(n) for n in model.nodes})
+    layout.target_label_rows, needs = _target_label_rows(drawn, faces)
     rows_s: dict[tuple, int] = {}
     rows_t: dict[tuple, int] = {}
     layout.gap_tech = set()
@@ -2801,18 +2802,36 @@ def _stub_side(left: float, width: float, stub: float, others: tuple = ()) -> tu
     return (x, "end", max(4, int((x - (stop + 6) - 4) / LABEL_CHAR_W)))
 
 
-def _label_pairs(drawn: list) -> tuple:
-    """D37: for each labelled, non-loop edge its index among the edges of the same ordered pair (edge order), and
-    the count per ordered pair. ``drawn`` is a list of (edge number, edge)."""
+def _label_pairs(drawn: list, faces: dict | None = None) -> tuple[dict[int, int], dict[tuple, int]]:
+    """D37/AC9: for each labelled, non-loop edge its index among edges sharing the same ordered pair (or
+    (source, target, entrance) triple when ``faces`` is given), and the count per group. ``drawn`` is a list of
+    (edge number, edge)."""
     index: dict[int, int] = {}
     mult: dict[tuple, int] = {}
     for number, edge in drawn:
         if edge.source == edge.target or not _has_label(edge):
             continue
-        key = (edge.source, edge.target)
+        key: tuple = (edge.source, edge.target) if faces is None else (edge.source, edge.target, _slot(faces.get(edge.target, []), edge)[0])
         index[number] = mult.get(key, 0)
         mult[key] = index[number] + 1
     return index, mult
+
+
+def _entrance_blocks(drawn: list, faces: dict) -> tuple[dict[int, int], dict[int, int], dict[str, int]]:
+    """AC9: per-entrance sibling index, rows below each edge's entrance block, and total rows each target's top needs."""
+    slot_index, mult = _label_pairs(drawn, faces)
+    blocks: dict[str, dict[int, int]] = {}
+    for _number, edge in drawn:
+        if edge.source != edge.target and _has_label(edge):
+            k = _slot(faces.get(edge.target, []), edge)[0]
+            per = blocks.setdefault(edge.target, {})
+            per[k] = max(per.get(k, 0), mult[(edge.source, edge.target, k)])
+    offset: dict[int, int] = {}
+    for number, edge in drawn:
+        if edge.target in blocks and edge.source != edge.target:
+            k = _slot(faces.get(edge.target, []), edge)[0]
+            offset[number] = sum(n for s, n in blocks[edge.target].items() if s < k)
+    return slot_index, offset, {uid: sum(per.values()) for uid, per in blocks.items()}
 
 
 def _entrance_rows(drawn: list, faces: dict) -> tuple[dict[int, int], dict[str, int]]:
@@ -2821,19 +2840,15 @@ def _entrance_rows(drawn: list, faces: dict) -> tuple[dict[int, int], dict[str, 
     Each entrance's block is as tall as the largest same-ordered-pair multiplicity entering through it; blocks
     stack from the box upward in entrance order. Returns (edge number -> rows below its block, target uid -> rows
     its top needs). A box with one entrance in use has one block: offset 0 and the largest multiplicity, as before."""
-    _index, mult = _label_pairs(drawn)
-    blocks: dict[str, dict[int, int]] = {}
-    for _number, edge in drawn:
-        if edge.source != edge.target and _has_label(edge):
-            k = _slot(faces.get(edge.target, []), edge)[0]
-            per = blocks.setdefault(edge.target, {})
-            per[k] = max(per.get(k, 0), mult[(edge.source, edge.target)])
-    offset: dict[int, int] = {}
-    for number, edge in drawn:
-        if edge.target in blocks and edge.source != edge.target:
-            k = _slot(faces.get(edge.target, []), edge)[0]
-            offset[number] = sum(n for s, n in blocks[edge.target].items() if s < k)
-    return offset, {uid: sum(per.values()) for uid, per in blocks.items()}
+    _slot_index, offset, needs = _entrance_blocks(drawn, faces)
+    return offset, needs
+
+
+def _target_label_rows(drawn: list, faces: dict) -> tuple[dict[int, int], dict[str, int]]:
+    """AC9: 0-based target-end label row per labelled non-loop edge (block offset + per-entrance index) and total
+    rows each target's top needs."""
+    slot_index, offset, needs = _entrance_blocks(drawn, faces)
+    return {number: slot_index[number] + offset.get(number, 0) for number in slot_index}, needs
 
 
 def _longest_segments(pts: list) -> list:
@@ -3065,16 +3080,17 @@ def render_logical_svg(model: DiagramModel) -> str:
             loops[edge.source] = loops.get(edge.source, 0) + 1
             loop_base[number] = (x, LOGICAL_BOX_W, y - lb_bottom - lb_height + 10, in_stubs.get(edge.source, ()))
         elif number in layout.label_rows:
-            k = layout.label_rows[number]
+            ks = layout.label_rows[number]
+            rt = layout.target_label_rows[number]
             gs, gt = _gap_of(layout, ("out", edge.source)), _gap_of(layout, ("in", edge.target))
             ps, pt = _pitch(gs in layout.gap_tech), _pitch(gt in layout.gap_tech)
-            top_s = layout.gaps[gs][0] + LABEL_PAD + ps * k
+            top_s = layout.gaps[gs][0] + LABEL_PAD + ps * ks
             gtop, gsize = layout.gaps[gt]
             own_rise = _loop_rise(loop_techs[edge.target]) if loop_techs.get(edge.target) else 0
             bottom_t = gtop + gsize - own_rise  # a target's own loops rise under its label
             tops[number] = (
                 ((layout.pos[edge.source][0], LOGICAL_BOX_W, routes[number][0][0]), top_s, _row_h(gs in layout.gap_tech)),
-                ((layout.pos[edge.target][0], LOGICAL_BOX_W, routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (k + 1 + layout.entrance_rows.get(number, 0)) + LABEL_PAD, _row_h(gt in layout.gap_tech)),
+                ((layout.pos[edge.target][0], LOGICAL_BOX_W, routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (rt + 1) + LABEL_PAD, _row_h(gt in layout.gap_tech)),
             )
     labels = _edge_label_svgs(shown, routes, tops, loop_base, obstacles)
     loops = {}
@@ -3793,8 +3809,9 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
     if outer:
         deploy_obstacles.append((lane_x, lane_top + 15, len("External interactions") * 7 + 4, 12))
     shown = [(n, e) for n, e in enumerate(all_edges) if e.source in rects and e.target in rects]
-    label_rows, _mult = _label_pairs([(n, e) for n, e in shown if e.source != e.target])
-    entrance_rows, _needs = _entrance_rows([(n, e) for n, e in shown if e.source != e.target], faces)
+    non_loop = [(n, e) for n, e in shown if e.source != e.target]
+    label_rows, _mult = _label_pairs(non_loop)
+    target_label_rows, _needs = _target_label_rows(non_loop, faces)
     in_stubs = _in_stubs(shown, routes)
     tops: dict[int, tuple] = {}
     loop_base: dict[int, tuple] = {}
@@ -3806,14 +3823,15 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
             rx, ry, rw, _rh = rects[edge.source]
             loop_base[number] = (rx + rw - LOGICAL_BOX_W, LOGICAL_BOX_W, ry - lb_bottom - lb_height + 10, in_stubs.get(edge.source, ()))
         elif number in label_rows:
-            k = label_rows[number]
+            ks = label_rows[number]
+            rt = target_label_rows[number]
             band_s, band_t = pools[edge.source]["bottom"], pools[edge.target]["top"]
             ps, pt = _pitch(band_s.tech), _pitch(band_t.tech)
-            top_s = band_s.lo + LABEL_PAD + ps * k
+            top_s = band_s.lo + LABEL_PAD + ps * ks
             bottom_t = band_t.hi - rise([edge.target])  # a target's own loops rise under its label
             tops[number] = (
                 ((rects[edge.source][0], rects[edge.source][2], routes[number][0][0]), top_s, _row_h(band_s.tech)),
-                ((rects[edge.target][0], rects[edge.target][2], routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (k + 1 + entrance_rows.get(number, 0)) + LABEL_PAD, _row_h(band_t.tech)),
+                ((rects[edge.target][0], rects[edge.target][2], routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (rt + 1) + LABEL_PAD, _row_h(band_t.tech)),
             )
     labels = _edge_label_svgs(shown, callout_routes, tops, loop_base, deploy_obstacles)
     loop_count = {}

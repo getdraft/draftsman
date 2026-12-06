@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation, or catalog-contract change; no migration is required. Generated logical and deployment diagrams change only when a single source has multiple labelled relationships into different entrances (`targetListener` or `targetInterface`) of the same target.
+
+### Added
+
+- None.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- `generate_diagram.py`: size each target entrance's label block in `_entrance_rows()` from the multiplicity entering through that entrance (`_label_pairs(drawn, faces)`) rather than the pair-wide multiplicity across all entrances, and place target-end labels (`lb-t`) in both the logical and deployment views via `_target_label_rows()` using the per-entrance sibling index. Fixes quadratic row-gap and band height blowup on patterns where a caller connects to many listeners or interfaces on the same target. Fixes #508.
+
+### Migration Notes
+
+- None. Existing catalogs require no changes; regenerate diagram pages or the browser after refreshing the framework to pick up the more compact layout.
+
 ## 1.25.0 - 2026-12-02
 
 ### Compatibility Impact
