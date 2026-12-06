@@ -2764,7 +2764,15 @@ def _label_parts(edge: DiagramEdge, limit: Any = None) -> tuple:
 
 
 def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 3] + "..."
+    """Clip ``text`` to ``limit`` characters. An ellipsis is used when the unclipped text is longer and at
+    least 3 characters are available; shorter limits keep a prefix so the drawn text never exceeds ``limit``."""
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    if limit < 3:
+        return text[:limit]
+    return text[: limit - 3] + "..."
 
 
 def _label_lines(edge: DiagramEdge, limit: int, far: bool = False) -> list:
@@ -2787,19 +2795,26 @@ def _label_box_at(x: float, top: float, edge: DiagramEdge, limit: Any, anchor: s
     return (x - 2 if anchor == "start" else x - w + 2, top, w, _row_h(_has_tech(edge)) if height is None else height)
 
 
+def _chars_clear_of_stub(room: float) -> int:
+    """Characters that fit in ``room`` px at LABEL_CHAR_W. There is no 4-character floor: on a dense entrance
+    pitch that floor would let a clipped label spill onto a stub (#511)."""
+    return max(0, int(room / LABEL_CHAR_W))
+
+
 def _stub_side(left: float, width: float, stub: float, others: tuple = ()) -> tuple:
     """D37: within its box a label sits on the side of its own stub with more room: left-aligned at the box's left
     edge plus LABEL_DX when the stub is right of the box centre, otherwise right-aligned at the right edge minus
     LABEL_DX; clipped to that side's width minus 6 px of clearance from the stub. ``others`` are the box's other
     stubs (one per interface): the label also keeps 6 px clear of every one of them on its side, so it is clipped
-    at the outermost. Returns (x, anchor, max chars)."""
+    at the outermost. Returns (x, anchor, max chars). The character count is whatever actually fits; it is not
+    raised to 4 when that would cross a stub."""
     if stub > left + width / 2:
         x = left + LABEL_DX
         stop = min([stub] + [s for s in others if s < stub])
-        return (x, "start", max(4, int((stop - 6 - x - 4) / LABEL_CHAR_W)))
+        return (x, "start", _chars_clear_of_stub(stop - 6 - x - 4))
     x = left + width - LABEL_DX
     stop = max([stub] + [s for s in others if s > stub])
-    return (x, "end", max(4, int((x - (stop + 6) - 4) / LABEL_CHAR_W)))
+    return (x, "end", _chars_clear_of_stub(x - (stop + 6) - 4))
 
 
 def _label_pairs(drawn: list, faces: dict | None = None) -> tuple[dict[int, int], dict[tuple, int]]:

@@ -2975,6 +2975,48 @@ class LaterStoryTests(unittest.TestCase):
         self.assertEqual(l_svg, generate_diagram.render_logical_svg(model))
         self.assertEqual(d_svg, generate_diagram.render_deployment_svg(model))
 
+    def test_dense_target_end_labels_do_not_intersect_entrance_stubs(self) -> None:
+        # #511: 16 entrances at TRACK_PITCH (5 px) used to force a 4-character clipped lb-t over a stub by ~2 px.
+        n = 16
+        objects = [component("C-SRC", "Caller"), component("C-TGT", "Target")]
+        for k in range(n):
+            objects.append(listener(f"LST-{k:02d}", "C-TGT", "https", 8000 + k, f"/v1/ep-{k}"))
+        sdp = pattern({"G": ["C-SRC", "C-TGT"]})
+        sdp["serviceGroups"][0]["deployableObjects"][0]["diagramTier"] = "presentation"
+        sdp["serviceGroups"][0]["deployableObjects"][1]["diagramTier"] = "application"
+        objects.append(sdp)
+        for k in range(n):
+            rel = relationship(f"R-{k:02d}", "C-SRC", "C-TGT", f"op {k}")
+            rel["technology"] = "HTTPS"
+            rel["targetListener"] = f"LST-{k:02d}"
+            objects.append(rel)
+        cat = load_catalog(write_workspace(Path(tempfile.mkdtemp()), objects))
+        left, width = 840, generate_diagram.LOGICAL_BOX_W
+        stubs = tuple(left + generate_diagram.ATTACH_FIRST + k * generate_diagram.TRACK_PITCH for k in range(n))
+        x, anchor, limit = generate_diagram._stub_side(left, width, stubs[-1], stubs[:-1])
+        box = generate_diagram._label_box_at(
+            x, 0, generate_diagram.DiagramEdge("A", "T", label="op 15", technology="HTTPS"), limit, anchor
+        )
+        bx, _by, bw, _bh = box
+        for stub in stubs:
+            self.assertFalse(bx < stub < bx + bw, (limit, box, stub))
+        for name, svg in (("logical", logical_svg(cat, "SDP-1")), ("deployment", deployment_svg(cat, "SDP-1"))):
+            with self.subTest(view=name):
+                labels = [el for el in self._label_elements(svg) if el["kind"] == "t"]
+                stub_segs = []
+                for el in labels:
+                    for (ax, ay), (bx2, by2) in reversed(list(zip(el["pts"], el["pts"][1:]))):
+                        if ax == bx2:
+                            stub_segs.append((ax, ay, by2))
+                            break
+                hits = []
+                for el in labels:
+                    x0, y0, w, h = el["box"]
+                    for stub_x, ay, by2 in stub_segs:
+                        if x0 < stub_x < x0 + w and min(ay, by2) < y0 + h and y0 < max(ay, by2):
+                            hits.append((el["text"], el["box"], stub_x, ay, by2))
+                self.assertEqual(hits, [], f"{name} lb-t boxes intersect entrance stubs: {hits}")
+
     def test_label_text_is_clipped_to_the_box_width(self) -> None:
         objects = [component("C-A", "A"), component("C-B", "B"), pattern({"G": ["C-A", "C-B"]})]
         rel = relationship("R-1", "C-A", "C-B", "a very long label that keeps going and going forever and ever")
