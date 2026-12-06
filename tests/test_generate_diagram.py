@@ -2822,10 +2822,14 @@ class LaterStoryTests(unittest.TestCase):
             for b in into[i + 1 :]:
                 if a["target"] == b["target"] and a["source"] != b["source"] and a["pts"][-1][0] != b["pts"][-1][0]:
                     self.assertEqual(generate_diagram._overlap(a["box"], b["box"]), 0, ("into one box", a["target"], a["text"], b["text"]))
+        slot_pair_count: dict = {}
+        for el in into:
+            sk = (el["source"], el["target"], el["pts"][-1][0])
+            slot_pair_count[sk] = slot_pair_count.get(sk, 0) + 1
         blocks: dict = {}  # (target, entrance x) -> rows of that entrance's block
         for el in into:
             key = (el["target"], el["pts"][-1][0])
-            blocks[key] = max(blocks.get(key, 0), pair_count.get((el["source"], el["target"]), 1))
+            blocks[key] = max(blocks.get(key, 0), slot_pair_count[(el["source"], el["target"], el["pts"][-1][0])])
         for el in labels:
             if el["loop"]:
                 continue
@@ -2834,7 +2838,8 @@ class LaterStoryTests(unittest.TestCase):
                 len(o["lines"]) == 2 and not o["loop"] and o["kind"] == el["kind"] and (o["pts"][0] if o["kind"] == "s" else o["pts"][-1])[1] == end[1]
                 for o in labels
             )
-            allowed = generate_diagram._pitch(two_line) * pair_count[(el["source"], el["target"])]
+            count_here = slot_pair_count[(el["source"], el["target"], end[0])] if el["kind"] == "t" else pair_count[(el["source"], el["target"])]
+            allowed = generate_diagram._pitch(two_line) * count_here
             if el["kind"] == "t":  # AC9: past the blocks of the box's lower entrances
                 allowed += generate_diagram._pitch(two_line) * sum(n for (t, x), n in blocks.items() if t == el["target"] and x < end[0])
             if el["kind"] == "t" and loops_of.get(el["target"]):
@@ -2891,6 +2896,84 @@ class LaterStoryTests(unittest.TestCase):
                 self.assertEqual(len({round(y) for y in ys}), 3)
                 self.assertGreaterEqual(min(b - a for a, b in zip(sorted(ys), sorted(ys)[1:])), generate_diagram.LABEL_BAND)
             self._assert_labels_clean(svg)
+
+    def test_multi_listener_same_source_scales_linearly(self) -> None:
+        # #508: when one source calls a target across N distinct listeners, each entrance block holds only the edges
+        # entering through that entrance (O(N) rows), not the pair-wide multiplicity per entrance (O(N^2) rows).
+        n_listeners = 12
+        objects = [
+            component("C-SRC", "Caller"),
+            component("C-OTHER", "Other Caller"),
+            component("C-TGT", "Target"),
+        ]
+        for k in range(n_listeners):
+            objects.append(listener(f"LST-{k:02d}", "C-TGT", "https", 8000 + k, f"/v1/ep-{k}"))
+        sdp = pattern({"G": ["C-SRC", "C-OTHER", "C-TGT"]})
+        sdp["serviceGroups"][0]["deployableObjects"][0]["diagramTier"] = "presentation"
+        sdp["serviceGroups"][0]["deployableObjects"][1]["diagramTier"] = "presentation"
+        sdp["serviceGroups"][0]["deployableObjects"][2]["diagramTier"] = "application"
+        objects.append(sdp)
+        for k in range(n_listeners):
+            rel = relationship(f"R-SRC-{k:02d}", "C-SRC", "C-TGT", f"call {k}")
+            rel["technology"] = "HTTPS"
+            rel["targetListener"] = f"LST-{k:02d}"
+            objects.append(rel)
+        # Second caller hitting entrance 1 twice verifies mixed-caller block sizing and non-overlap.
+        for j in range(2):
+            rel = relationship(f"R-OTH-{j:02d}", "C-OTHER", "C-TGT", f"other {j}")
+            rel["technology"] = "HTTPS"
+            rel["targetListener"] = "LST-01"
+            objects.append(rel)
+        cat = load_catalog(write_workspace(Path(tempfile.mkdtemp()), objects))
+        l_svg = logical_svg(cat, "SDP-1")
+        d_svg = deployment_svg(cat, "SDP-1")
+        # Before #508 fix, 12 listeners from one source reserved 12 * 12 * 32 = 4,608 px for target labels alone.
+        for name, svg in (("logical", l_svg), ("deployment", d_svg)):
+            with self.subTest(view=name):
+                vb = [int(v) for v in re.search(r'viewBox="0 0 (\d+) (\d+)"', svg).groups()]
+                self.assertLess(vb[1], 1500, f"{name} height regressed to quadratic blowup: {vb}")
+                self._assert_labels_clean(svg)
+        self.assertEqual(covisible_track_clashes(l_svg), [])
+        self.assertEqual(edges_hitting_foreign_boxes(l_svg), [])
+        self.assertEqual(side_violations(l_svg), [])
+
+    def test_large_multi_listener_pattern_stays_compact(self) -> None:
+        # #508 scale check: 28 placed objects across 3 zones and 101 relationships with multi-listener targets
+        # (16, 13, 10 listeners) renders at a few thousand units instead of 14,000-20,000+.
+        lmap = {
+            "C-15": [f"L15-{k:02d}" for k in range(16)],
+            "C-20": [f"L20-{k:02d}" for k in range(13)],
+            "C-25": [f"L25-{k:02d}" for k in range(10)],
+        }
+        tiers = ("presentation", "application", "data", "utility")
+        nodes = [
+            generate_diagram.DiagramNode(
+                uid=f"C-{i:02d}", name=f"Comp {i}", node_type="product_component", placed=True,
+                band=tiers[min(3, i * 4 // 28)], listeners=lmap.get(f"C-{i:02d}", []),
+            )
+            for i in range(28)
+        ]
+        edges: list[generate_diagram.DiagramEdge] = []
+        for src, tgt, lsts in (("C-05", "C-15", lmap["C-15"]), ("C-10", "C-20", lmap["C-20"]), ("C-15", "C-25", lmap["C-25"])):
+            for k, lst in enumerate(lsts):
+                edges.append(generate_diagram.DiagramEdge(source=src, target=tgt, label=f"op {k}", technology="HTTPS", target_listener=lst))
+        for i in range(101 - len(edges)):
+            edges.append(generate_diagram.DiagramEdge(source=f"C-{i % 28:02d}", target=f"C-{(i + 3) % 28:02d}", label=f"e{i}", technology="HTTPS"))
+        lanes = [
+            generate_diagram.DiagramLane(zone="Z1", name="Public", tier="presentation", members=[f"C-{i:02d}" for i in range(0, 9)]),
+            generate_diagram.DiagramLane(zone="Z2", name="App", tier="application", members=[f"C-{i:02d}" for i in range(9, 19)]),
+            generate_diagram.DiagramLane(zone="Z3", name="Data", tier="data", members=[f"C-{i:02d}" for i in range(19, 28)]),
+        ]
+        containers = [generate_diagram.DiagramContainer(uid="G1", caption="K8s", group="Main", target="AWS", members=[n.uid for n in nodes], lanes=lanes, drawn=True)]
+        model = generate_diagram.DiagramModel(sdp_uid="SDP-1", nodes=nodes, deployment_nodes=nodes, edges=edges, containers=containers)
+        l_svg = generate_diagram.render_logical_svg(model)
+        d_svg = generate_diagram.render_deployment_svg(model)
+        l_h = int(re.search(r'viewBox="0 0 \d+ (\d+)"', l_svg).group(1))
+        d_h = int(re.search(r'viewBox="0 0 \d+ (\d+)"', d_svg).group(1))
+        self.assertLess(l_h, 5000, f"logical view too tall: {l_h}")
+        self.assertLess(d_h, 6000, f"deployment view too tall: {d_h}")
+        self.assertEqual(l_svg, generate_diagram.render_logical_svg(model))
+        self.assertEqual(d_svg, generate_diagram.render_deployment_svg(model))
 
     def test_label_text_is_clipped_to_the_box_width(self) -> None:
         objects = [component("C-A", "A"), component("C-B", "B"), pattern({"G": ["C-A", "C-B"]})]
@@ -4639,6 +4722,27 @@ class LayoutHardeningTests(unittest.TestCase):
         offset, needs = generate_diagram._entrance_rows(edges, {"T": ["x", "y", "z"], "U": []})
         self.assertEqual([offset[n] for n in range(6)], [0, 1, 1, 3, 0, 0])
         self.assertEqual(needs, {"T": 4, "U": 1})  # one entrance: the largest pair multiplicity, as before
+
+    def test_entrance_rows_count_per_entrance_not_pair_wide(self) -> None:
+        # #508: one source calling a target through several distinct entrances must not multiply each entrance block
+        # by the pair's total edge count across all entrances.
+        edges = [
+            (0, generate_diagram.DiagramEdge("A", "T", label="a0", target_interface="x")),
+            (1, generate_diagram.DiagramEdge("A", "T", label="a1", target_interface="y")),
+            (2, generate_diagram.DiagramEdge("A", "T", label="a2", target_interface="y")),
+            (3, generate_diagram.DiagramEdge("A", "T", label="a3", target_interface="z")),
+            (4, generate_diagram.DiagramEdge("B", "T", label="b1", target_interface="y")),
+        ]
+        faces = {"T": ["x", "y", "z"]}
+        offset, needs = generate_diagram._entrance_rows(edges, faces)
+        target_rows, target_needs = generate_diagram._target_label_rows(edges, faces)
+        slot_index, slot_mult = generate_diagram._label_pairs(edges, faces)
+        self.assertEqual(needs, {"T": 4})  # 1 + 2 + 1, not 3 * 4 = 12
+        self.assertEqual(target_needs, {"T": 4})
+        self.assertEqual([offset[n] for n in range(5)], [0, 1, 1, 3, 1])
+        self.assertEqual([slot_index[n] for n in range(5)], [0, 0, 1, 0, 0])
+        self.assertEqual([target_rows[n] for n in range(5)], [0, 1, 2, 3, 1])
+        self.assertEqual(slot_mult, {("A", "T", 0): 1, ("A", "T", 1): 2, ("A", "T", 2): 1, ("B", "T", 1): 1})
 
     def test_render_twice_identical(self) -> None:
         for root in (FIXTURE, EXAMPLES):
