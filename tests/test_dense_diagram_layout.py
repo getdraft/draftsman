@@ -1,14 +1,16 @@
 """A dense pattern must not grow a label row per connection.
 
-The fixture is tests/fixtures/dense_diagram_workspace: 28 placed components, 3 zones,
-101 relationships with protocols. Before the cap the logical view was 1340 by 6270
-and the deployment view was 1170 by 6870, with label text stacked from the first
-tier to the last. Small diagrams (six label rows or fewer beside one box) are
-unchanged; the golden and example hashes cover those.
+``make_dense.py`` writes a workspace of 28 placed components, 3 zones and 101
+relationships with protocols. The generated catalog is not committed (it is over
+the review diff limit); the test builds it. Before the cap the logical view was
+1340 by 6270 and the deployment view was 1170 by 6870, with label text stacked
+from the first tier to the last. Small diagrams (six label rows or fewer beside
+one box) are unchanged; the golden and example hashes cover those.
 """
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -82,21 +84,38 @@ def _deployment_content_height(svg: str) -> int:
     )
 
 
+def _workspace(root: Path) -> Path:
+    """A temp DRAFT workspace whose catalog is the output of make_dense.py."""
+    draft = root / ".draft"
+    draft.mkdir(parents=True)
+    shutil.copy(FIXTURE / ".draft" / "workspace.yaml", draft / "workspace.yaml")
+    subprocess.run([sys.executable, str(MAKE_DENSE), str(root)], check=True, cwd=str(REPO_ROOT))
+    return root
+
+
 class DenseDiagramLayoutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        catalog = load_catalog(FIXTURE)
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.workspace = _workspace(Path(cls._tmp.name))
+        catalog = load_catalog(cls.workspace)
         sdp = next(obj for obj in catalog.values() if isinstance(obj, dict) and obj.get("type") == "software_deployment_pattern")
         cls.model = generate_diagram.build_diagram_model(catalog, sdp, False)
         cls.logical = generate_diagram.render_logical_svg(cls.model)
         cls.deployment = generate_diagram.render_deployment_svg(cls.model)
 
-    def test_make_dense_regenerates_the_catalog(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([sys.executable, str(MAKE_DENSE), tmp], check=True, cwd=str(REPO_ROOT))
-            fresh = (Path(tmp) / "catalog" / "dense-pattern.yaml").read_bytes()
-        committed = (FIXTURE / "catalog" / "dense-pattern.yaml").read_bytes()
-        self.assertEqual(fresh, committed)
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
+
+    def test_make_dense_is_deterministic(self) -> None:
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            subprocess.run([sys.executable, str(MAKE_DENSE), first], check=True, cwd=str(REPO_ROOT))
+            subprocess.run([sys.executable, str(MAKE_DENSE), second], check=True, cwd=str(REPO_ROOT))
+            one = (Path(first) / "catalog" / "dense-pattern.yaml").read_bytes()
+            two = (Path(second) / "catalog" / "dense-pattern.yaml").read_bytes()
+        self.assertEqual(one, two)
+        self.assertLess(len(one), 80_000)
 
     def test_fixture_is_the_dense_shape(self) -> None:
         placed = [node for node in self.model.nodes if node.placed]
@@ -135,7 +154,7 @@ class DenseDiagramLayoutTests(unittest.TestCase):
             root = Path(tmp)
             diagram = subprocess.run(
                 [sys.executable, str(REPO_ROOT / "framework" / "tools" / "generate_diagram.py"),
-                 "--workspace", str(FIXTURE), "--sdp", "FX Dense Pattern",
+                 "--workspace", str(self.workspace), "--sdp", "FX Dense Pattern",
                  "--svg-dir", str(root / "svg"), "--output", str(root / "page.html")],
                 cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
             )
@@ -146,7 +165,7 @@ class DenseDiagramLayoutTests(unittest.TestCase):
             self.assertEqual(_viewbox(deployment), _viewbox(self.deployment))
             browser = subprocess.run(
                 [sys.executable, str(REPO_ROOT / "framework" / "tools" / "generate_browser.py"),
-                 "--workspace", str(FIXTURE), "--output", str(root / "browser" / "index.html"),
+                 "--workspace", str(self.workspace), "--output", str(root / "browser" / "index.html"),
                  "--skip-user-manual"],
                 cwd=str(REPO_ROOT), capture_output=True, text=True, check=False,
             )

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerate the dense synthetic diagram fixture (invented names only).
+"""Write the dense synthetic diagram catalog (invented names only).
 
-Usage: python3 make_dense.py [WORKSPACE_DIR]
+Usage: python3 make_dense.py WORKSPACE_DIR
 
 Writes WORKSPACE_DIR/catalog/dense-pattern.yaml. Output depends only on the
 constants below: no timestamps, no paths, no environment values. Run it twice
-and the bytes are identical.
+and the bytes are identical. The catalog is not committed: it is generated
+YAML over the review diff limit, and the test builds a workspace from this script.
 
 The pattern is shaped like a dense adopter SDP: 28 placed components, 3 zones,
 and about 100 relationships that name listeners and protocols. One application
