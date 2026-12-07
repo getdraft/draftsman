@@ -1,3 +1,27 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation, or catalog-contract change; no migration is required. The browser's Software Deployment Pattern page draws its application section in the browser instead of embedding the static logical figure. The generated diagram pages and the embedded deployment figure are unchanged.
+
+### Added
+
+- Browser: an interactive application diagram on each Software Deployment Pattern page (`framework/browser/draft-browser-diagram.js` and `draft-browser-diagram.css`). Service groups are clusters holding their deployable objects in tier rows. Recorded `sdpConnections` are drawn as connectors coloured by protocol family, with animated flow and dashed asynchronous links. The view supports pan, zoom, fit, hover tracing with tooltips, click-through to an object, collapse and expand per group (large groups start collapsed), find, colour by kind, tier, lifecycle or owner, and a keyboard-accessible list mode.
+- Browser: a Tiers view beside it with one column per diagram tier, a card per service group and the same relationships drawn between cards.
+- The browser loads dagre 0.8.5 from a CDN for the layout. If dagre is unavailable, a built-in layered layout is used instead.
+
+### Changed
+
+- The SDP application section keeps its "Open full page" link to the generated diagram page for the static, printable rendering; its "Fit width" toggle is gone because the interactive canvas fits itself.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- None. Run `generate_browser.py --refresh-shell` to install the new shell assets into an existing browser output directory.
+
 ## 1.25.3 - 2026-12-07
 
 ### Compatibility Impact

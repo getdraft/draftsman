@@ -9,6 +9,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
   <!-- preload world atlas so it's already in-flight before the JS asks for it -->
   <link rel="preload" href="assets/world-atlas/countries-110m.json" as="fetch" crossorigin="anonymous">
   <style>
@@ -31,6 +32,7 @@
   <link rel="stylesheet" href="assets/draft-browser.css">
   <link rel="stylesheet" href="assets/draft-browser-sdp.css">
   <link rel="stylesheet" href="assets/draft-browser-targets.css">
+  <link rel="stylesheet" href="assets/draft-browser-diagram.css">
   <link rel="stylesheet" href="assets/workspace-theme.css">
 </head>
 <body>
@@ -82,6 +84,7 @@
     </div>
   </div>
   <script defer src="assets/browser-data.js"></script>
+  <script defer src="assets/draft-browser-diagram.js"></script>
   <script defer src="assets/draft-browser.js"></script>
   <script defer src="assets/mermaid-config.js"></script>
 </body>
