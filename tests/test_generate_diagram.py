@@ -3222,9 +3222,9 @@ class LaterStoryTests(unittest.TestCase):
         seen = []
         real = generate_diagram._edge_label_svgs
 
-        def spy(edges, routes, tops, loops, obstacles):
+        def spy(edges, routes, tops, loops, obstacles, show=None):
             seen.append(list(obstacles))
-            return real(edges, routes, tops, loops, obstacles)
+            return real(edges, routes, tops, loops, obstacles, show)
 
         cases = [(load_catalog(FIXTURE), "FXSDP00002-0001"), (load_catalog(FIXTURE), "FXSDP00001-0001"),
                  (load_catalog(write_workspace(Path(tempfile.mkdtemp()), self._shape("zone3in"))), "SDP-1")]
