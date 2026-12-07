@@ -143,5 +143,22 @@ class WebTests(unittest.TestCase):
         self.assertIn("mermaid-config.js", BROWSER_STATIC_ASSET_NAMES)
 
 
+    def test_sdp_application_section_mounts_interactive_diagram(self) -> None:
+        diagram_js = (Path(__file__).resolve().parents[1] / "framework" / "browser" / "draft-browser-diagram.js").read_text(encoding="utf-8")
+        self.assertIn("window.DraftSdpDiagram = {", diagram_js)
+        self.assertIn("function layeredRun(", diagram_js, "a layout fallback must exist when dagre does not load")
+        self.assertIn("function _sdpMountInteractiveDiagram(", BROWSER_JS)
+        self.assertIn("window.DraftSdpDiagram.mount(", BROWSER_JS)
+        self.assertIn("data-sdp-interactive", BROWSER_JS)
+
+    def test_interactive_diagram_assets_are_shell_assets_and_loaded(self) -> None:
+        self.assertIn("draft-browser-diagram.js", BROWSER_STATIC_ASSET_NAMES)
+        self.assertIn("draft-browser-diagram.css", BROWSER_STATIC_ASSET_NAMES)
+        self.assertIn('<link rel="stylesheet" href="assets/draft-browser-diagram.css">', INDEX_TEMPLATE_HTML)
+        diagram_pos = INDEX_TEMPLATE_HTML.index('<script defer src="assets/draft-browser-diagram.js"></script>')
+        browser_pos = INDEX_TEMPLATE_HTML.index('<script defer src="assets/draft-browser.js"></script>')
+        self.assertLess(diagram_pos, browser_pos)
+        self.assertIn("dagre", INDEX_TEMPLATE_HTML)
+
 if __name__ == "__main__":
     unittest.main()

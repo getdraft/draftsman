@@ -351,7 +351,11 @@ class DetailDiagramSectionsTests(unittest.TestCase):
         app = self.fn("_sdpApplicationMarkup")
         dep = self.fn("_sdpDeploymentMarkup")
         section = self.fn("_sdpDiagramSectionMarkup")
-        self.assertIn("'sdp-s-application', '01 \u2014 Application', 'Logical application diagram'", app.replace("\u2014", "\u2014"))
+        self.assertIn('id="sdp-s-application"', app)
+        self.assertIn("01 \u2014 Application", app)
+        self.assertIn("Logical application diagram", app)
+        self.assertIn("data-sdp-interactive", app)
+        self.assertIn("Open full page", app)
         self.assertIn("'sdp-s-deployment', '02 \u2014 Deployment', 'Deployment pattern diagram'", dep)
         self.assertIn("Open full page", section)
         self.assertIn('aria-pressed="true"', section)
@@ -450,8 +454,12 @@ process.stdout.write(JSON.stringify(out));""")
             self.assertNotIn("sdp-s-diagrams", html)
         self.assertEqual(out["with"].count('href="diagrams/p.html"'), 2)
         self.assertEqual(out["with"].count("Open full page"), 2)
-        self.assertEqual(out["with"].count('aria-pressed="true"'), 2)
-        self.assertEqual(out["without"].count("The diagram page is not generated for this pattern."), 2)
+        # Only the deployment section embeds the static figure (with its fit toggle);
+        # the application section mounts the interactive diagram.
+        self.assertEqual(out["with"].count('aria-pressed="true"'), 1)
+        self.assertEqual(out["with"].count("data-sdp-interactive"), 1)
+        self.assertEqual(out["without"].count("data-sdp-interactive"), 1)
+        self.assertEqual(out["without"].count("The diagram page is not generated for this pattern."), 1)
         self.assertNotIn("Open full page", out["without"])
 
     def test_detail_dead_code_removed(self) -> None:
