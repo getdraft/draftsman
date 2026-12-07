@@ -2346,7 +2346,11 @@ def _sort_entrance_sides(layout: LogicalLayout, drawn: list, targets: dict, slot
 def _plan_label_bands(model: DiagramModel, layout: LogicalLayout, drawn: list) -> None:
     """D37: each row gap reserves a label band of LABEL_BAND px times the largest same-ordered-pair multiplicity at
     its top (labels of edges leaving the row above) and at its bottom (labels of edges entering the row below), and
-    the rise of the self-loops of the row below under the bottom band; tracks run between the bands."""
+    the rise of the self-loops of the row below under the bottom band; tracks run between the bands.
+
+    A side that would need more than LABEL_ROW_KEEP rows keeps that many. Edges that share a box already share the
+    taller stack (the max, not the sum); past the cap, duplicate verb/protocol labels collapse and the rest stay on
+    the hover callout, so a dense tier gap does not grow by one row per connection."""
     faces = {n.uid: entrance_keys(n) for n in model.nodes}
     layout.label_rows, mult = _label_pairs(drawn)
     layout.target_label_rows, needs = _target_label_rows(drawn, faces)
@@ -2361,6 +2365,8 @@ def _plan_label_bands(model: DiagramModel, layout: LogicalLayout, drawn: list) -
                 layout.gap_tech.update((gs, gt))
             rows_s[gs] = max(rows_s.get(gs, 0), n)
             rows_t[gt] = max(rows_t.get(gt, 0), needs[e.target])  # AC9: one block of rows per entrance in use
+    rows_s = {gap: min(count, LABEL_ROW_KEEP) for gap, count in rows_s.items()}
+    rows_t = {gap: min(count, LABEL_ROW_KEEP) for gap, count in rows_t.items()}
     loops: dict[str, list] = {}
     for e in model.edges:
         if e.source == e.target and e.source in layout.pos:
@@ -2710,6 +2716,9 @@ def _flow_overlay(path: str, flow: str) -> str:
 LABEL_BAND = 18  # D37: one label row: 14 px of text plus 4 px of pad
 LABEL_PAD = 2
 LABEL_H = 14
+# A stack taller than this is capped. Shorter stacks keep today's row indexes, so small diagrams stay put.
+# The cap is one row per distinct verb/protocol beside that box; further copies keep the hover callout only.
+LABEL_ROW_KEEP = 6
 LABEL_ROW = 28  # D37 two-line amendment: a label row is two 14 px lines in a gap where a labelled edge records a technology
 LABEL_DX = 5  # a label starts this far right of its own box's left edge (a container end: the container's)
 LABEL_CHAR_W = 6.2  # D13 metrics: about 6.2 px a character, 14 px tall
@@ -2921,7 +2930,46 @@ def _loop_box(at: tuple, edge: DiagramEdge) -> tuple:
     return (at[0] - 2, at[1] - 10, _label_len(edge, at[2]) * LABEL_CHAR_W + 4, _row_h(_has_tech(edge)))
 
 
-def _edge_label(edge: DiagramEdge, ends: tuple, loop: Any, callout: tuple) -> str:
+def _end_text_key(edge: DiagramEdge, far: bool) -> str:
+    """The label text as drawn at one end, used to collapse duplicate verb/protocol rows."""
+    return "\n".join(text for text, _tech in _label_lines(edge, 10_000, far))
+
+
+def _fit_label_rows(naive: dict[int, int], edges: dict[int, DiagramEdge], far: bool) -> dict[int, int]:
+    """Edge number to the row its end label draws on.
+
+    A stack of fewer than LABEL_ROW_KEEP rows is returned unchanged, so a small diagram keeps its row indexes.
+    A taller stack beside one box keeps the rows below the cap, collapsing a repeated verb/protocol onto the
+    first copy, and leaves the rest to the hover callout. Labels on different boxes already share a row when
+    their naive indexes match, because the gap is sized to the tallest stack rather than the sum.
+    """
+    present = {number: row for number, row in naive.items() if number in edges}
+    if not present or max(present.values()) < LABEL_ROW_KEEP:
+        return present
+    by_box: dict[str, list[int]] = {}
+    for number in present:
+        edge = edges[number]
+        by_box.setdefault(edge.target if far else edge.source, []).append(number)
+    out: dict[int, int] = {}
+    for uid in sorted(by_box):
+        numbers = by_box[uid]
+        if max(present[n] for n in numbers) < LABEL_ROW_KEEP:
+            for number in numbers:
+                out[number] = present[number]
+            continue
+        seen: set[str] = set()
+        for number in sorted(numbers, key=lambda n: (present[n], n)):
+            if present[number] >= LABEL_ROW_KEEP:
+                continue
+            key = _end_text_key(edges[number], far)
+            if key in seen:
+                continue
+            seen.add(key)
+            out[number] = present[number]
+    return out
+
+
+def _edge_label(edge: DiagramEdge, ends: tuple, loop: Any, callout: tuple, show: tuple[bool, bool] = (True, True)) -> str:
     """Two labels per edge (D37): ``lb lb-s`` beside the source end and ``lb lb-t`` beside the target end, each
     (x, baseline, limit), left-aligned; a self-loop has one ``lb lb-t`` label (``loop``). The label text is clipped
     to its box and followed by the recorded technology in a lighter weight (D13); the callout repeats the full
@@ -2935,9 +2983,10 @@ def _edge_label(edge: DiagramEdge, ends: tuple, loop: Any, callout: tuple) -> st
 
     out = ""
     placed = [("lb-t", loop + ("start",))] if loop is not None else [("lb-s", ends[0]), ("lb-t", ends[1])]
-    for cls, (x, y, limit, anchor) in placed:
-        if not _label_lines(edge, limit, cls == "lb-t" and loop is None):
-            continue  # a port-only label has nothing at the source end
+    shown_ends = (True,) if loop is not None else show
+    for draw, (cls, (x, y, limit, anchor)) in zip(shown_ends, placed):
+        if not draw or not _label_lines(edge, limit, cls == "lb-t" and loop is None):
+            continue  # a port-only label has nothing at the source end; a capped stack keeps the callout only
         lines = "".join(
             f'<tspan class="tech" x="{x:.1f}" dy="{LABEL_H * k}">{xml_text(t)}</tspan>' if tech else f'<tspan x="{x:.1f}" dy="{LABEL_H * k}">{xml_text(t)}</tspan>'
             for k, (t, tech) in enumerate(_label_lines(edge, limit, cls == "lb-t" and loop is None))
@@ -2956,7 +3005,7 @@ def _in_stubs(shown: list, routes: dict) -> dict:
     return {uid: tuple(sorted(xs)) for uid, xs in found.items()}
 
 
-def _edge_label_svgs(edges: list, routes: dict, tops: dict, loops: dict, obstacles: list) -> dict:
+def _edge_label_svgs(edges: list, routes: dict, tops: dict, loops: dict, obstacles: list, show: dict | None = None) -> dict:
     """D37: the label and callout markup of every drawn edge, by edge number.
 
     ``edges`` is a list of (number, edge); ``routes`` the polyline of each non-loop edge; ``tops`` the row tops
@@ -2975,8 +3024,9 @@ def _edge_label_svgs(edges: list, routes: dict, tops: dict, loops: dict, obstacl
                 x, anchor, limit = _stub_side(left, width, stub, tuple(others[0]) if others else ())
                 ends.append((x, top, limit, anchor))
                 heights.append(row[0] if row else None)
+            visible = show.get(number, (True, True)) if show else (True, True)
             boxes[number] = [
-                _label_box_at(x, top, edge, limit, anchor, h, far=end == 1)
+                _label_box_at(x, top, edge, limit, anchor, h, far=end == 1) if visible[end] else (0, 0, 0, 0)
                 for end, ((x, top, limit, anchor), h) in enumerate(zip(ends, heights))
             ]
             texts[number] = tuple((x, top + 10, limit, anchor) for x, top, limit, anchor in ends)
@@ -3009,7 +3059,7 @@ def _edge_label_svgs(edges: list, routes: dict, tops: dict, loops: dict, obstacl
                         if e2.target == end:
                             shown.append(boxes[n2][0])
             shown += [b for uid, b in placed_loops if uid in (edge.source, edge.target)]
-            out[number] = _edge_label(edge, texts[number], None, _callout_at(routes[number], edge, shown))
+            out[number] = _edge_label(edge, texts[number], None, _callout_at(routes[number], edge, shown), show.get(number, (True, True)) if show else (True, True))
     return out
 
 
@@ -3088,6 +3138,10 @@ def render_logical_svg(model: DiagramModel) -> str:
     for _n, edge in shown:
         if edge.source == edge.target:
             loop_techs.setdefault(edge.source, []).append(bool(clean(edge.technology)))
+    edge_by = {number: edge for number, edge in shown}
+    source_fit = _fit_label_rows(layout.label_rows, edge_by, False)
+    target_fit = _fit_label_rows(layout.target_label_rows, edge_by, True)
+    show = {number: (number in source_fit, number in target_fit) for number in layout.label_rows}
     for number, edge in shown:
         if edge.source == edge.target:
             x, y = layout.pos[edge.source]
@@ -3095,8 +3149,8 @@ def render_logical_svg(model: DiagramModel) -> str:
             loops[edge.source] = loops.get(edge.source, 0) + 1
             loop_base[number] = (x, LOGICAL_BOX_W, y - lb_bottom - lb_height + 10, in_stubs.get(edge.source, ()))
         elif number in layout.label_rows:
-            ks = layout.label_rows[number]
-            rt = layout.target_label_rows[number]
+            ks = source_fit.get(number, 0)
+            rt = target_fit.get(number, 0)
             gs, gt = _gap_of(layout, ("out", edge.source)), _gap_of(layout, ("in", edge.target))
             ps, pt = _pitch(gs in layout.gap_tech), _pitch(gt in layout.gap_tech)
             top_s = layout.gaps[gs][0] + LABEL_PAD + ps * ks
@@ -3107,7 +3161,7 @@ def render_logical_svg(model: DiagramModel) -> str:
                 ((layout.pos[edge.source][0], LOGICAL_BOX_W, routes[number][0][0]), top_s, _row_h(gs in layout.gap_tech)),
                 ((layout.pos[edge.target][0], LOGICAL_BOX_W, routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (rt + 1) + LABEL_PAD, _row_h(gt in layout.gap_tech)),
             )
-    labels = _edge_label_svgs(shown, routes, tops, loop_base, obstacles)
+    labels = _edge_label_svgs(shown, routes, tops, loop_base, obstacles, show)
     loops = {}
     for number, edge in shown:
         s, t = edge.source, edge.target
@@ -3234,6 +3288,9 @@ def _band_label_rows(drawn: list, pools: dict, bands: list, faces: dict) -> list
                 k = index[id(band)]
                 rows[k][slot] = max(rows[k][slot], n if slot == 0 else needs.get(target, n))
                 techs[k] = techs[k] or (source, target) in tech_pairs
+    for pair in rows:
+        pair[0] = min(pair[0], LABEL_ROW_KEEP)
+        pair[1] = min(pair[1], LABEL_ROW_KEEP)
     return [(a, b, t, t) for (a, b), t in zip(rows, techs)]
 
 
@@ -3827,6 +3884,10 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
     non_loop = [(n, e) for n, e in shown if e.source != e.target]
     label_rows, _mult = _label_pairs(non_loop)
     target_label_rows, _needs = _target_label_rows(non_loop, faces)
+    edge_by = {number: edge for number, edge in non_loop}
+    source_fit = _fit_label_rows(label_rows, edge_by, False)
+    target_fit = _fit_label_rows(target_label_rows, edge_by, True)
+    show = {number: (number in source_fit, number in target_fit) for number in label_rows}
     in_stubs = _in_stubs(shown, routes)
     tops: dict[int, tuple] = {}
     loop_base: dict[int, tuple] = {}
@@ -3838,8 +3899,8 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
             rx, ry, rw, _rh = rects[edge.source]
             loop_base[number] = (rx + rw - LOGICAL_BOX_W, LOGICAL_BOX_W, ry - lb_bottom - lb_height + 10, in_stubs.get(edge.source, ()))
         elif number in label_rows:
-            ks = label_rows[number]
-            rt = target_label_rows[number]
+            ks = source_fit.get(number, 0)
+            rt = target_fit.get(number, 0)
             band_s, band_t = pools[edge.source]["bottom"], pools[edge.target]["top"]
             ps, pt = _pitch(band_s.tech), _pitch(band_t.tech)
             top_s = band_s.lo + LABEL_PAD + ps * ks
@@ -3848,7 +3909,7 @@ def render_deployment_svg(model: DiagramModel, order_out: dict[str, list[str]] |
                 ((rects[edge.source][0], rects[edge.source][2], routes[number][0][0]), top_s, _row_h(band_s.tech)),
                 ((rects[edge.target][0], rects[edge.target][2], routes[number][-1][0], in_stubs.get(edge.target, ())), bottom_t - pt * (rt + 1) + LABEL_PAD, _row_h(band_t.tech)),
             )
-    labels = _edge_label_svgs(shown, callout_routes, tops, loop_base, deploy_obstacles)
+    labels = _edge_label_svgs(shown, callout_routes, tops, loop_base, deploy_obstacles, show)
     loop_count = {}
     for number, edge in shown:
         s, t = edge.source, edge.target

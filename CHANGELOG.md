@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation, or catalog-contract change; no migration is required. Generated diagrams change only when one box would otherwise stack more than six connection-label rows. Diagrams with a shorter stack are unchanged.
+
+### Added
+
+- None.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- `generate_diagram.py`: a label stack beside one box is capped at six rows. Within that cap, repeated verb/protocol labels collapse onto the first copy, and the rest stay on the hover callout. Edges on different boxes still share a row. A dense pattern no longer grows by one row per connection: the synthetic 28-component, 101-relationship fixture drops from a logical viewBox of 1340×6270 and a deployment viewBox of 1170×6870 to 1340×1980 and 1170×2590.
+
+### Migration Notes
+
+- None. Existing catalogs require no changes; regenerate diagram pages or the browser after refreshing the framework.
+
 ## 1.25.2 - 2026-12-06
 
 ### Compatibility Impact
