@@ -2,24 +2,31 @@
 
 ### Compatibility Impact
 
+- Catalog browser redesign (#536-#541): the left nav is now Home, Technology Standards and User Manual. Every page that left the nav keeps its `index.html#view=…` link and is in the ⌘K palette, and old hashes (`#view=executive`, `#view=sdps-by-pillar`, `#view=acceptable-use`, `#view=technologies`) resolve client-side to the new pages with `history.replaceState`, so bookmarks keep working on static GitHub Pages without HTTP redirects or a `404.html` fallback.
 - Backward-compatible schema addition: Domain objects accept an optional `icon` string (`framework/schemas/domain.schema.yaml`). Existing catalogs validate unchanged. The browser generator now writes `docs/assets/domain-icons/` when a Domain resolves to an icon.
 - `docs/user-manual.html` now renders inside the catalog shell and loads `assets/draft-browser.css`, `assets/browser-data.js` and `assets/draft-browser.js` (#540). It needs the matching `draft-browser.js`: an adopting company that regenerates without `--refresh-shell` keeps its older shell script, and the manual's left nav stays empty until the shell is refreshed (the manual content itself is unaffected).
 
 ### Added
 
+- Home page (#536): one tile per Business Pillar from `.draft/workspace.yaml` (declared pillars first, including pillars with no patterns yet, then "Unassigned"), each with its pattern count and a deterministic monogram; a tile opens the pillar's patterns by lifecycle. The Critical / Warning / Info banners sit above the tiles. Empty hash and `#view=home` open it.
+- Alert list pages (#537): `#view=alerts&type=critical|warning|info` list the objects behind each Home banner count (Critical: open and accepted risks; Warning: retired objects still referenced, with their referrers; Info: stubs grouped by type), each row linking to the object.
+- Technology Standards page (#538): `#view=technology-standards` shows one tile per Domain object (no domain names in browser code), and a domain opens its capabilities and mapped Technology Components grouped by lifecycle, with the capability owner. It merges the former Acceptable Use and Technology Lifecycle views.
 - Optional `icon` on Domain objects for the browser's Technology Standards tiles (#539): an image path in the workspace (copied to `docs/assets/domain-icons/`), or a key from a new framework pictogram set (`framework/browser/domain-icons/`: analytics, compute, data, identity, integration, network, observability, security, delivery, ai, testing, generic). Without one, a pictogram matching the domain's name or file name is used, else a stable monogram. A workspace can set or override an icon with a Domain object or an `object_patch`, with no browser code change. Business pillars in `.draft/workspace.yaml` accept the same optional `icon`.
 
 ### Changed
 
+- Left nav and command palette (#536): the nav shows only Home, Technology Standards and User Manual, as real links (`index.html#view=…`, `user-manual.html`) with `aria-current` on the active entry. Drafting Table, Topology, Diagrams, Object Types, Onboarding and the former Draftsman's Office pages (Requirement Groups, Built-In Configurations, Vocabulary Lists, Business Taxonomy, Deployment Targets, Teams) move to the ⌘K palette, which also finds them by their old labels ("Overview", "Acceptable Use", "Drafting Table").
+- The User Manual (`framework/docs/user-manual.md` and the HTML manual) describes the new navigation in 4.5 "Find your way around the browser"; `framework/docs/workspaces.md` describes the Technology Standards page.
 - The User Manual renders inside the catalog shell (#540): the same left sidebar (brand, ⌘K search, Home / Technology Standards / User Manual nav, User Manual active) as the catalog, without the lifecycle legend. The manual's own table of contents and part links move into the main column. The sidebar and palette markup now live once in `framework/browser/shell-sidebar.html` and `shell-palette.html`, and `generate_browser.py` inserts them into both `index.html` and `user-manual.html`, so the two pages cannot drift.
 
 ### Fixed
 
-- None.
+- The Home Info banner opened the generic object list; it now opens the stubs list behind its count (#537).
 
 ### Migration Notes
 
-- No migration is required. To use the new icons on an adopting company's drafting table, update the vendored framework and regenerate the browser with `--refresh-shell`. The same `--refresh-shell` run picks up the User Manual's catalog shell; a hand-edited `docs/index.html` is replaced by that run, as with any shell refresh.
+- An adopting company picks up the redesign by updating the vendored framework and regenerating the browser once with `--refresh-shell` (shell assets are install-once). No catalog changes are required; links to the old views keep working.
+- The same `--refresh-shell` run picks up the Domain tile icons and the User Manual's catalog shell. As with any shell refresh, it replaces a hand-edited `docs/index.html` and `docs/assets/draft-browser.*`.
 
 ## 1.26.5 - 2026-12-10
 

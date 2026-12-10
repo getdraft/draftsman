@@ -307,10 +307,12 @@ python3 .draft/framework/tools/generate_browser.py \
 The generated browser is read-only. Catalog changes are made in YAML and then
 validated.
 
-The browser's Acceptable Use Technology view is generated from the effective
-Capability model. It groups TechnologyComponent lifecycle mappings by domain,
-shows which capability each product satisfies, and lists the company capability
-owner/contact for change requests.
+The browser's Technology Standards page (left nav) is generated from the
+effective Capability model and the workspace's Domain objects. It shows one tile
+per Domain, groups TechnologyComponent lifecycle mappings by domain, shows which
+capability each product satisfies, and lists the company capability
+owner/contact for change requests. It replaces the earlier Acceptable Use and
+Technology Lifecycle views, whose old links still open it.
 
 ## Framework Updates
 
