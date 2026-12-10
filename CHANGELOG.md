@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds the team CI tool `team_ci.py` under `framework/tools/`, which runs only when a workflow calls it.
+
+### Added
+
+- `framework/tools/team_ci.py`: the tool behind the team repository CI workflow (#519). `drift` flags a change that touches the product's components without touching `.draft/sdp.yaml` or `.draft/catalog/` (a warning, or a failure in `fail` mode, unless the acknowledge label is set); `preview` applies the commit's YAML to a scratch copy of the drafting table the way `receive` stores a sync (registration and status, ownership, references) and runs the table's full validation; `yaml-pr` opens the YAML pull request for team review after drift reaches the default branch, and adds later drift to it with new commits (never force-pushed), authored as `github-actions[bot]`. Every tunable has a default and can be set in the team repository's `.draft/ci.yaml`.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.26.1 - 2026-12-10
 
 ### Compatibility Impact

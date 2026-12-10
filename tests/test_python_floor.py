@@ -24,6 +24,7 @@ MODULES = [
     "framework/tools/bootstrap_apps.py",
     "framework/tools/registration_policy.py",
     "framework/tools/discover_product.py",
+    "framework/tools/team_ci.py",
 ]
 
 
