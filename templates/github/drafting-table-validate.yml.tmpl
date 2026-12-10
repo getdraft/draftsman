@@ -1,0 +1,33 @@
+# DRAFT Framework 1.0 — Validate the drafting table on every pull request and on the default branch
+# The job id `validate` is the required status check of ruleset A. The workflow name: below is what
+# DRAFT Sync Pull Request Merge listens for; sync_templates.py --validate-workflow renames all of them together.
+# Copy this file to .github/workflows/ on the central repository (bootstrap_table.py does).
+name: "Validate Catalog"
+
+# Only pull requests (and manual runs): every change reaches the default branch through one.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Workspace
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyyaml
+
+      - name: Validate Workspace
+        run: python3 .draft/framework/tools/validate.py --workspace .

@@ -12,6 +12,9 @@
 - `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
 - `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
 - `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
+- `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
+- `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
+- The Running the Bootstrap section of `drafting-table-bootstrap.md`.
 
 ### Changed
 
