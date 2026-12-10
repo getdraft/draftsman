@@ -22,6 +22,7 @@
 - `framework/tools/team_ci.py`: the tool behind the team repository CI workflow (#519). `drift` flags a change that touches the product's components without touching `.draft/sdp.yaml` or `.draft/catalog/` (a warning, or a failure in `fail` mode, unless the acknowledge label is set); `preview` applies the commit's YAML to a scratch copy of the drafting table the way `receive` stores a sync (registration and status, ownership, references) and runs the table's full validation; `yaml-pr` opens the YAML pull request for team review after drift reaches the default branch, and adds later drift to it with new commits (never force-pushed), authored as `github-actions[bot]`. Every tunable has a default and can be set in the team repository's `.draft/ci.yaml`.
 - `templates/github/product-repo-draft-ci.yml.tmpl`: the team repository CI workflow (#519). On pull requests it runs the **DRAFT YAML drift** and **DRAFT preview** checks (names configurable with `DRAFT_DRIFT_CHECK_NAME` and `DRAFT_PREVIEW_CHECK_NAME`); on the default branch it syncs changed DRAFT YAML after the preview passes, with the sync workflow's own steps, and opens the YAML pull request for team review when components changed without YAML. `decentralized-sdp-setup.md` gains a Team Repository CI section.
 - The `draftsman-bootstrap` skill (#516): the entry point for setting up or repairing a drafting table. It runs the read-only preflight first and explains every finding, asks only for what it cannot find out, then runs `bootstrap_table.py`, restating each GitHub consent screen in plain words, and reports the self-check.
+- `/draft register` (`framework/draft-actions/register.md`) and `framework/docs/skill-and-command-audit.md` (#521): every `/draft` verb and skill checked against the discovery-first direction and the code, with the decision for each.
 
 ### Changed
 
@@ -31,12 +32,14 @@
 - `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
 - `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
 - `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
+- The Draftsman works discovery first, interview second (#521): `draftsman-author` scans and searches before it asks, and gains an Onboarding a product section; the onboarding playbook, `engineering-onboarding.md` §4 and the README describe the real flow (`/draft register`, then `/draft guide` in each repository, the team CI workflow copied by the team).
 
 ### Fixed
 
 - `generate_browser.py` (and through it `generate_indexes.py`), `generate_c4.py`, `generate_backstage.py` and `repair_uids.py` skipped `.draft/external_sdps/`, contradicting the Cache Layout section of `decentralized-sdp-setup.md` (#520).
 - The product sync template's example central repository name was a company name; it is now `drafting-table`. `team_ci.py` falls back to the head commit when a push's previous tip no longer exists.
 - New workspaces were missing the drafting table's sync workflows (#516, gap 5b): `draft-table onboard`, which `install-draft-table.sh` runs, now adds `draft-validate.yml`, `draft-sdp-receiver.yml` and `draft-sdp-sync-merge.yml` when they are missing, using the validation workflow name recorded in `.draft/bootstrap.yaml`; existing workflow files are never changed. The installer ends by pointing at the preflight, the bootstrap and the skill.
+- Docs promised more than the code did (#521): `/draft init` (no such verb) no longer appears; nothing claims a command writes `draft-sync.yml`; product repositories are told to validate with `team_ci.py preview` instead of a `validate.py` they do not have; the sync payload includes `.draft/catalog/`; and Discovery Mode no longer claims to import automatically.
 
 ### Migration Notes
 

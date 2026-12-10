@@ -34,7 +34,7 @@ The Draftsman works under one of two capability profiles, defined in the `drafts
    - **Strictly read-only**. Answers architecture questions (database engines, runtime ports, dependency graphs, compliance controls) from the pre-built workspace indexes (`catalog_indexes.json`, `AI_INDEX.md`) or from catalog files it can read.
    - Directs engineers to the Author profile for authoring. Never writes YAML or creates PRs.
 2. **Author profile**:
-   - Interactively scaffolds `.draft/sdp.yaml`, runs local `validate.py`, and helps developers edit product architecture inside their code repositories.
+   - Scans a code repository first, proposes `.draft/sdp.yaml` from it, asks only what the code does not show, and helps developers edit product architecture inside their code repositories. It validates with `validate.py` in the drafting table and with `team_ci.py preview` against a drafting table checkout in a product repository.
 
 ## Three Content Groups
 

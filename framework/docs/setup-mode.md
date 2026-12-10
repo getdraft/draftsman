@@ -123,7 +123,7 @@ If they are interested, offer the following discovery methods:
 
 Question:
 
-> Would you like to use DRAFT Discovery Mode to automatically scan and import your engineering taxonomy, business pillars, and active services (via Atlassian Rovo, CloudHealth billing reports, or Terraform state)? If yes, which method would you like to explore first? If no, we can configure them manually.
+> Would you like to use DRAFT Discovery Mode? I read what you export or paste (a Rovo answer, a billing report, Terraform state) and propose your engineering taxonomy, business pillars and active services for you to confirm; nothing is imported without your review. If yes, which source would you like to start with? If no, we can configure them manually.
 
 ### 2. Business Navigation
 

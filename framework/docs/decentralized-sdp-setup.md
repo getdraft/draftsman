@@ -365,4 +365,4 @@ The original templates sent only `.draft/sdp.yaml` as a JSON string, wrote it to
 ## Capability Profiles
 
 * **Query profile**: Strictly read-only. Queries pre-compiled `catalog_indexes.json` to answer questions about architecture, ports, DB engines, and dependencies. Directs engineers to the Author profile for authoring.
-* **Author profile**: Interactively scaffolds `.draft/sdp.yaml`, runs validation, and helps engineers edit product architecture directly inside their code repos.
+* **Author profile**: Scans the code repository first and proposes `.draft/sdp.yaml`, asks only what the code does not show, validates with `team_ci.py preview` against a drafting table checkout, and helps engineers edit product architecture directly inside their code repos.

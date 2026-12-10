@@ -83,23 +83,25 @@ DRAFT uses **Pattern 2 Least-Privilege Sync**: your product repository pushes it
  └──────────────────────┬───────────────────────┘          └──────────────────────┬──────────────────────┘
                         │                                                         │
  1. Local IDE Assistant │                                                         │
-    runs `/draft init`  │                                                         │
-    to scaffold SDP     │                                                         │
+    scans the repo and  │                                                         │
+    proposes the SDP    │                                                         │
                         │                                                         │
- 2. Validate locally    │                                                         │
-    python3 .draft/...  │                                                         │
-    validate.py         │                                                         │
+ 2. Pull request checks │                                                         │
+    DRAFT preview and   │                                                         │
+    DRAFT YAML drift    │                                                         │
                         │                                                         │
  3. Merge PR in app repo│                                                         │
     GitHub Action fires ├───────────────── Pattern 2 Token Push ──────────────────►│
-    ephemeral token     │                 (Payload: .draft/sdp.yaml)              │ Syncs payload & validates
+    ephemeral token     │       (Payload: .draft/sdp.yaml + .draft/catalog/)      │ Syncs payload & validates
                         │                                                         │ catalog automatically
 ```
 
 ### 3-Step Local Developer Onboarding:
-1. **Register Product**: Point your IDE assistant to `drafting-table` and run `@Draftsman register my product [Name]`. It creates a `product_registration` file linking your repo URL to the central catalog. When the repository is on GitHub, also pin `repository.id` and `repository.ownerId` from `gh api repos/OWNER/NAME --jq .id` and `--jq .owner.id`.
-2. **Initialize Local Repo**: Open your product repo in your IDE and run `/draft init`. Your IDE assistant inspects your `Dockerfile`, `docker-compose.yml`, or `main.tf` to scaffold `.draft/sdp.yaml` and `.github/workflows/draft-sync.yml`.
-3. **Validate & Merge**: Validate locally (`python3 .draft/framework/tools/validate.py --workspace .`). On PR merge, the GitHub Action automatically syncs `.draft/sdp.yaml` to `drafting-table`.
+1. **Register Product**: In a clone of `drafting-table`, run `/draft register` and name every repository of the product. The assistant runs `discover_product.py`, which reads each repository's permanent GitHub ids and scans its files, proposes one pinned `product_registration` per repository (`status: pending`), asks only what it could not find out, and opens one pull request. A Draft Admin approves it and sets `status: active`.
+2. **Describe the Product**: In each product repository, run `/draft guide`. The assistant scans your `Dockerfile`, `docker-compose.yml` or `main.tf` first and proposes `.draft/sdp.yaml` from it, then asks only what the code does not show. Copy the team CI workflow (`.draft/framework/templates/github/product-repo-draft-ci.yml.tmpl` in `drafting-table`) to `.github/workflows/draft.yml` yourself; no command writes it.
+3. **Validate & Merge**: Pull requests get the **DRAFT preview** check (your YAML validated against `drafting-table`) and **DRAFT YAML drift**. To check locally, run `python3 <table>/.draft/framework/tools/team_ci.py preview --repo-root . --repository OWNER/NAME --table <table>`; a product repository has no `.draft/framework/` of its own. On merge, the workflow syncs `.draft/sdp.yaml` and `.draft/catalog/` to `drafting-table`.
+
+See [decentralized-sdp-setup.md](decentralized-sdp-setup.md) for the sync, the team CI workflow and the registration policy, and [drafting-table-bootstrap.md](drafting-table-bootstrap.md) for setting up the drafting table itself.
 
 ---
 
@@ -107,7 +109,7 @@ DRAFT uses **Pattern 2 Least-Privilege Sync**: your product repository pushes it
 
 * **Active Ownership:** Every engineering file you create **must** have your team ID mapped under `owner.team` matching the approved workspace team registry. Missing team mappings will trigger validation failures on complete objects.
 * **Incremental Drafting:** When starting a new design, set `catalogStatus: stub` or `catalogStatus: incomplete`. The validator will output warnings for incomplete evidence but will allow you to merge skeletal files so they are visible.
-* **Resolve Gaps Programmatically:** Run `/draft validate` in your AI chat window to check your local changes before opening a pull request. The validator will analyze your schemas, cross-references, and platform dependencies, highlighting exact repair steps if warnings or errors are found.
+* **Resolve Gaps Programmatically:** In `drafting-table`, run `/draft validate` in your AI chat window to check your changes before opening a pull request (in a product repository, use the preview command above). The validator will analyze your schemas, cross-references, and platform dependencies, highlighting exact repair steps if warnings or errors are found.
 * **Justify Exceptions Cleanly:** If your product deviates from standard platform rules (e.g. running a non-standard database), add clear architectural reasoning inside the object's `notes` field. The Draftsman will read these notes and use them to satisfy platform RequirementGroup compliance checks automatically during reviews.
 
 For detailed guidelines on issue ticketing, lifecycle states, standard dispositions, and CODEOWNERS review routing, see the [Draft Operations Guide](operations-guide.md).

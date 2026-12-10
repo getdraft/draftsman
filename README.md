@@ -55,11 +55,11 @@ Otherwise, begin the next useful onboarding step.
 
 DRAFT v1.0+ is repo-first and Git-native:
 
-1. **Vendor Framework**: A company creates a private `drafting-table` repo and vendors DRAFT under `.draft/framework/`.
-2. **Register Products**: Engineering teams register product repositories in `catalog/engineering/product-registrations/`.
-3. **Scaffold Local Repo (`/draft init`)**: Product teams run `/draft init` in their code repos to auto-discover runtimes and scaffold `.draft/sdp.yaml`.
-4. **Local Validation**: Engineers validate architecture locally using `python3 .draft/framework/tools/validate.py --workspace .`.
-5. **Pattern 2 Auto-Sync**: PR merges automatically sync the SDP payload to `drafting-table` via ephemeral GitHub App tokens.
+1. **Set Up the Drafting Table**: A company creates a private `drafting-table` repo with DRAFT vendored under `.draft/framework/`, its sync workflows, two GitHub Apps and three rulesets, using `install-draft-table.sh` and the bootstrap (`framework/docs/drafting-table-bootstrap.md`, or the `draftsman-bootstrap` skill).
+2. **Register Products**: Teams run `/draft register` in `drafting-table`; discovery proposes one pinned registration per product repository and opens one pull request.
+3. **Describe the Product (`/draft guide`)**: In each code repository the assistant scans the code first, proposes `.draft/sdp.yaml`, and asks only what the code does not show. Teams copy the team CI workflow template.
+4. **Validation**: Pull requests in the code repository get the **DRAFT preview** check, which validates their YAML against `drafting-table`, and the **DRAFT YAML drift** check.
+5. **Pattern 2 Auto-Sync**: Merges sync the SDP payload to `drafting-table` via ephemeral GitHub App tokens, where the receiver App opens and merges the sync pull request.
 
 ---
 
