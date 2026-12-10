@@ -28,7 +28,7 @@ These are properties of the built and tested engine (`sdp_sync.py receive`, `pub
 
 ### Option A: one registration per repository
 
-The pull request adds one file per repository. The repository that holds the product's Software Deployment Pattern (`.draft/sdp.yaml`) is the **primary** and its file is `product-reg-<product>.yaml`. Each other repository syncs only its own objects under `.draft/catalog/` and gets `product-reg-<product>-<repository>.yaml`. The files share `name`, `owner` and `businessContext`.
+The pull request adds one file per repository. The repository that holds the product's Software Deployment Pattern (`.draft/sdp.yaml`) is the **primary** and its file is `product-reg-<product>.yaml`. Each other repository gets `product-reg-<product>-<repository>.yaml` and syncs only its own objects. A repository that syncs needs its own `.draft/sdp.yaml`: `pack` sends `.draft/catalog/` only together with an SDP, and a repository without one sends a delete, which caches nothing for it. The files share `name`, `owner` and `businessContext`.
 
 * **Engine change:** none. Every property in section 2 holds as it is.
 * **Security:** unchanged. A compromised or mistaken repository can only replace its own cache folder; it cannot speak for a sibling.

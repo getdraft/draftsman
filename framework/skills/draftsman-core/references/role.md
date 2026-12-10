@@ -12,8 +12,9 @@ These protocols apply to any harness. Where a step needs a capability, the profi
 ## Local repository initialisation (Author profile)
 
 - Inspect the code repository for build and infrastructure assets such as `Dockerfile`, `docker-compose.yml`, `main.tf`, `pom.xml`, `package.json` and `requirements.txt`.
-- Scaffold `.draft/sdp.yaml` and `.github/workflows/draft-sync.yml`.
-- Run `python3 .draft/framework/tools/validate.py --workspace .` before you say you are done.
+- Discover first: propose `.draft/sdp.yaml` from what you read, then ask only for what the code does not show.
+- Copy the team CI workflow from the drafting table (`.draft/framework/templates/github/product-repo-draft-ci.yml.tmpl`) to `.github/workflows/draft.yml`; no tool writes it, so say so when you cannot.
+- A product repository has no `.draft/framework/`. Validate against a drafting table checkout with `python3 <table>/.draft/framework/tools/team_ci.py preview --repo-root . --repository OWNER/NAME --table <table>` before you say you are done.
 - Anything you derive from a file name or a dependency list is inferred (rule R6), not recorded.
 
 ## Architecture questions (Query profile)

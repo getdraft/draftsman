@@ -1,6 +1,6 @@
 ---
-description: Unified DRAFT command family — run a verb (guide, review, update) or show the verb list
-argument-hint: "[verb] (e.g. guide, review, update; empty shows the list)"
+description: Unified DRAFT command family — run a verb (guide, register, review, update) or show the verb list
+argument-hint: "[verb] (e.g. guide, register, review, update; empty shows the list)"
 allowed-tools: [Read, Glob, Grep, Bash, Write, Edit, AskUserQuestion]
 ---
 
@@ -29,13 +29,14 @@ vendored under `.draft/framework/draft-actions/` (company workspace).
 | Verb | Action file | Purpose |
 |---|---|---|
 | `guide` | `draft-actions/guide.md` (routes to the `draftsman-author` skill) | Bootstrap, then start or resume a guided DraftingSession or ad hoc authoring. |
+| `register` | `draft-actions/register.md` (routes to the `draftsman-author` skill) | Register a product, one pinned registration per repository, in one drafting table pull request. |
 | `review` | `draft-actions/review.md` (routes to the `draftsman-review` skill) | Review an open PR for catalog correctness, or audit catalog content for quality and security compliance. |
 | `update` | `draft-actions/update.md` (routes to the `draftsman-update` skill) | Check for framework updates and guide a safe upgrade. |
 | `migrate` | `draft-actions/migrate.md` (direct action, no skill) | Propose listener-based replacements for deprecated relationship fields and review them before anything changes. |
 | `validate` | `draft-actions/validate.md` (direct action, no skill) | Validate the DRAFT catalog and report fixes. *(Internal — called by `guide` and `review`. Works as a standalone verb but is not in the help table.)* |
 
 Once you have matched the verb, **read that action file and follow it exactly**,
-treating `REST` as the action's `$ARGUMENTS`. The `guide`, `review` and `update` action files are
+treating `REST` as the action's `$ARGUMENTS`. The `guide`, `register`, `review` and `update` action files are
 routers: each tells you to load `draftsman-core` and one workflow skill, which holds the steps.
 `migrate` and `validate` stay direct actions: they run `migrate_relationships.py` and `validate.py` and have no skill.
 
@@ -70,6 +71,7 @@ Output **only** this table — no preamble, setup guides, or extra notes:
 |---|---|---|
 | `/draft help` | Everyone | Show this list. |
 | `/draft guide` | Engineering & Shared Services | Bootstrap and start or resume guided catalog authoring. |
+| `/draft register` | Engineering | Register a product and all of its repositories in the drafting table. |
 | `/draft review` | Everyone | Review an open PR for catalog correctness, or audit catalog content for quality and security compliance. |
 | `/draft update` | Draft Admins | Check for DRAFT framework updates and guide a safe upgrade. |
 | `/draft migrate` | Engineering & Shared Services | Propose listener-based replacements for deprecated relationship fields and review them. |

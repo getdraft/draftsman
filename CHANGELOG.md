@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this is documentation, skill and command-guide work, plus a new `/draft register` guide and a skill and command audit.
+
+### Added
+
+- `/draft register` (`framework/draft-actions/register.md`) and `framework/docs/skill-and-command-audit.md` (#521): every `/draft` verb and skill checked against the discovery-first direction and the code, with the decision for each.
+
+### Changed
+
+- The Draftsman works discovery first, interview second (#521): `draftsman-author` scans and searches before it asks, and gains an Onboarding a product section; the onboarding playbook, `engineering-onboarding.md` §4 and the README describe the real flow (`/draft register`, then `/draft guide` in each repository, the team CI workflow copied by the team).
+
+### Fixed
+
+- Docs promised more than the code did (#521): `/draft init` (no such verb) no longer appears; nothing claims a command writes `draft-sync.yml`; product repositories are told to validate with `team_ci.py preview` instead of a `validate.py` they do not have; the sync payload includes `.draft/catalog/`; and Discovery Mode no longer claims to import automatically.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.26.4 - 2026-12-10
 
 ### Compatibility Impact
