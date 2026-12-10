@@ -23,6 +23,7 @@
 - The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
 - `bootstrap_preflight.py` no longer requires `openssl`: the App token is signed in Python.
 - `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
+- `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
 
 ### Fixed
 

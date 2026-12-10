@@ -8,14 +8,17 @@ already there and changes only what differs, so the bootstrap is safe to run aga
 2. **repository**  create the drafting table repository (private) if it does not exist
 3. **workspace**   vendor ``.draft/framework``, the workspace layout and the validation, receiver and
                    merge workflows (sync_templates.py); commit and push only when something changed
-4. **apps**        the dispatch and receiver GitHub Apps (bootstrap_apps.py, when available)
+4. **apps**        the dispatch and receiver GitHub Apps from manifests (bootstrap_apps.py), their secrets,
+                   installation on the drafting table only, verified as each App
 5. **settings**    Allow auto-merge, Allow GitHub Actions to create and approve pull requests, and the
                    ``DRAFT_SYNC_AUTO_MERGE`` variable
 6. **rulesets**    A, B and C (bootstrap_rulesets.py); B and C wait for the receiver App
 7. **self-check**  read everything back and report what is still missing
 
-Non-secret results (App ids and slugs, the validation workflow name) are kept in the table as
-``.draft/bootstrap.yaml`` so a rerun from another machine finds them. Secrets are never written to
+Non-secret choices (the validation workflow and check names) are kept in the table as
+``.draft/bootstrap.yaml``; the Apps' ids and slugs are kept in the repository variable
+``DRAFT_BOOTSTRAP_APPS`` the moment each App exists, so a rerun from any machine finds them and never
+creates a second App. Secrets are never written to
 disk by this tool, never printed, and never passed on a command line.
 """
 from __future__ import annotations
@@ -32,12 +35,14 @@ import yaml
 TOOLS_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_ROOT))
 
+import bootstrap_apps as apps  # noqa: E402
 import bootstrap_preflight as preflight  # noqa: E402
 import bootstrap_rulesets as rulesets  # noqa: E402
 import sync_templates  # noqa: E402
 from bootstrap_github import GhClient, GitHubError  # noqa: E402
 
 STATE_PATH = Path(".draft") / "bootstrap.yaml"
+APPS_VARIABLE = "DRAFT_BOOTSTRAP_APPS"
 BOOTSTRAP_BRANCH_PREFIX = "draft-bootstrap/"
 DEFAULT_REQUIRED_CHECK = "validate"
 DEFAULT_APPROVALS = 1
@@ -70,6 +75,12 @@ class Options:
     remote_url: Optional[str] = None
     framework_repo: Path = TOOLS_ROOT.parents[1]
     check_only: bool = False
+    dispatch_app_name: Optional[str] = None
+    receiver_app_name: Optional[str] = None
+    dispatch_key_file: Optional[Path] = None
+    receiver_key_file: Optional[Path] = None
+    install_wait: float = 120
+    callback_port: int = 0
 
     @property
     def repo(self) -> str:
@@ -93,10 +104,12 @@ class Session:
     client: Any
     git: GitRunner = git_runner
     prompt: Any = None
+    code_source: Any = None  # (manifest, post_url) -> code; defaults to the browser round trip
     results: List[StepResult] = field(default_factory=list)
     context: Any = None
     default_branch: str = "main"
     state: Dict[str, Any] = field(default_factory=dict)
+    apps: Dict[str, Any] = field(default_factory=dict)
 
     def record(self, step: str, state: str, message: str) -> StepResult:
         result = StepResult(step, state, message)
@@ -126,8 +139,31 @@ def write_state(clone: Path, state: Dict[str, Any]) -> bool:
     return True
 
 
-def receiver_app_id(state: Dict[str, Any]) -> Optional[int]:
-    value = (state.get("receiverApp") or {}).get("id")
+def load_apps(client: Any, repo: str) -> Dict[str, Any]:
+    import json
+
+    found = client.api("GET", f"/repos/{repo}/actions/variables/{APPS_VARIABLE}")
+    if not found.ok:
+        return {}
+    try:
+        data = json.loads(str(found.data.get("value") or "{}"))
+    except ValueError:
+        raise BootstrapError(f"the repository variable {APPS_VARIABLE} is not JSON; fix or delete it, then run again") from None
+    return data if isinstance(data, dict) else {}
+
+
+def save_apps(client: Any, repo: str, records: Dict[str, Any]) -> None:
+    import json
+
+    body = {"name": APPS_VARIABLE, "value": json.dumps(records, sort_keys=True)}
+    if client.api("GET", f"/repos/{repo}/actions/variables/{APPS_VARIABLE}").ok:
+        client.api("PATCH", f"/repos/{repo}/actions/variables/{APPS_VARIABLE}", body).require(f"recording the Apps in {APPS_VARIABLE}")
+    else:
+        client.api("POST", f"/repos/{repo}/actions/variables", body).require(f"recording the Apps in {APPS_VARIABLE}")
+
+
+def receiver_app_id(records: Dict[str, Any]) -> Optional[int]:
+    value = (records.get("receiver") or {}).get("id")
     return int(value) if value not in (None, "") else None
 
 
@@ -270,6 +306,81 @@ def _commit_and_push(session: Session, clone: Path, step: str) -> bool:
     return False
 
 
+def _read_key(path: Optional[Path]) -> Optional[str]:
+    return path.read_text(encoding="utf-8") if path else None
+
+
+def _secret_present(session: Session, kind: str, scope: str) -> Optional[bool]:
+    o = session.options
+    key_name = apps.SECRET_NAMES[kind][1]
+    if kind == apps.RECEIVER:
+        return session.client.api("GET", f"/repos/{o.repo}/actions/secrets/{key_name}").ok
+    if scope == "org":
+        return session.client.api("GET", f"/orgs/{o.owner}/actions/secrets/{key_name}").ok
+    if not o.product_repos:
+        return None
+    return all(session.client.api("GET", f"/repos/{full}/actions/secrets/{key_name}").ok for full in o.product_repos)
+
+
+def step_apps(session: Session) -> bool:
+    """Create (once), store the key of, install and verify the dispatch and receiver Apps."""
+    o = session.options
+    ctx = session.context
+    app_owner = (ctx.app_owner if ctx and ctx.app_owner else o.app_owner)
+    scope = (ctx.secret_scope if ctx and ctx.secret_scope else o.secret_scope)
+    scope = "repo" if scope == "auto" else scope
+    owner_is_org = app_owner == "org"
+    prompter = session.prompt or apps.ConsolePrompter()
+    code_source = session.code_source or (lambda manifest, url: apps.browser_manifest_code(prompter, manifest, url, o.callback_port))
+    messages: List[str] = []
+    states: List[str] = []
+    records = load_apps(session.client, o.repo)
+    session.apps = records
+    for kind in apps.KINDS:
+        record = records.get(kind) or {}
+        key = _read_key(o.dispatch_key_file if kind == apps.DISPATCH else o.receiver_key_file)
+        try:
+            if not record.get("id"):
+                if o.check_only:
+                    states.append("failed")
+                    messages.append(f"the {kind} App has not been created")
+                    continue
+                name = (o.dispatch_app_name if kind == apps.DISPATCH else o.receiver_app_name) or apps.default_app_name(o.owner, kind)
+                created = apps.create_app(session.client, prompter, code_source, kind, name, o.owner, owner_is_org,
+                                          f"https://github.com/{o.repo}")
+                record = {"id": created["id"], "slug": created["slug"], "owner": o.owner if owner_is_org else "user"}
+                key = created["pem"]
+                records[kind] = record
+                save_apps(session.client, o.repo, records)  # recorded before anything else can fail
+                messages.append(apps.store_secrets(session.client, kind, record["id"], key, o.repo, o.table, scope, o.owner,
+                                                   o.secret_visibility, o.product_repos))
+                apps.install_app(prompter, kind, record["slug"], o.repo)
+            elif key and not o.check_only:
+                messages.append(apps.store_secrets(session.client, kind, int(record["id"]), key, o.repo, o.table, scope,
+                                                   o.owner, o.secret_visibility, o.product_repos))
+            elif _secret_present(session, kind, scope) is False:
+                states.append("waiting")
+                messages.append(f"the {kind} App's secrets are missing. In the App's settings generate a new private key, "
+                                f"then run again with --{kind}-key-file <file>")
+                continue
+            if key:
+                state, message = apps.verify_installation(session.client, kind, int(record["id"]), key, o.owner, o.table,
+                                                          wait_seconds=o.install_wait)
+            else:
+                state, message = "done", (f"the {kind} App {record.get('slug')} is recorded and its secrets are set; pass "
+                                          f"--{kind}-key-file to re-check its installation")
+            states.append(state)
+            messages.append(message)
+        except apps.AppError as exc:
+            states.append("failed")
+            messages.append(str(exc))
+        finally:
+            key = None  # the private key is not kept
+    worst_state = next((s for s in ("failed", "waiting") if s in states), "done")
+    session.record("apps", worst_state, "; ".join(messages))
+    return worst_state == "done"
+
+
 def step_settings(session: Session) -> bool:
     o = session.options
     client = session.client
@@ -318,7 +429,7 @@ def step_settings(session: Session) -> bool:
 
 def step_rulesets(session: Session) -> bool:
     o = session.options
-    app_id = receiver_app_id(session.state)
+    app_id = receiver_app_id(load_apps(session.client, o.repo))
     wanted = rulesets.desired_rulesets(session.state.get("requiredCheck") or DEFAULT_REQUIRED_CHECK, app_id, o.approvals)
     results = rulesets.apply_rulesets(session.client, o.repo, wanted, check=o.check_only)
     summary = ", ".join(f"{name}: {state}" for name, state in results.items())
@@ -341,7 +452,7 @@ def step_self_check(session: Session) -> bool:
 
     checker = Session(replace(session.options, check_only=True), session.client, git=session.git, prompt=session.prompt,
                       context=session.context, default_branch=session.default_branch)
-    for step in [step_repository, step_workspace, step_settings, step_rulesets, *CHECKS]:
+    for step in [step_repository, step_workspace, step_apps, step_settings, step_rulesets, *CHECKS]:
         try:
             step(checker)
         except (BootstrapError, GitHubError) as exc:
@@ -350,12 +461,12 @@ def step_self_check(session: Session) -> bool:
     if bad:
         session.record("self-check", "failed", "; ".join(f"{r.step}: {r.message}" for r in bad))
         return False
-    session.record("self-check", "done", "the repository, workspace, workflows, settings and rulesets all match")
+    session.record("self-check", "done", "the repository, workspace, workflows, Apps, settings and rulesets all match")
     return True
 
 
-STEPS: List[Callable[[Session], bool]] = [step_preflight, step_repository, step_workspace, step_settings, step_rulesets,
-                                          step_self_check]
+STEPS: List[Callable[[Session], bool]] = [step_preflight, step_repository, step_workspace, step_apps, step_settings,
+                                          step_rulesets, step_self_check]
 
 
 def run(session: Session, steps: Optional[List[Callable[[Session], bool]]] = None) -> List[StepResult]:
@@ -395,6 +506,12 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--secret-visibility", choices=("all", "private", "selected"), default="private",
                         help="visibility of organization dispatch secrets (default: %(default)s)")
     parser.add_argument("--product-repo", action="append", default=[], help="owner/name of a product repository (repeatable)")
+    parser.add_argument("--dispatch-app-name", help="name for the dispatch App (default: '<owner> DRAFT Dispatch')")
+    parser.add_argument("--receiver-app-name", help="name for the receiver App (default: '<owner> DRAFT Receiver')")
+    parser.add_argument("--dispatch-key-file", type=Path, help="a private key generated for the dispatch App, to set its secrets again")
+    parser.add_argument("--receiver-key-file", type=Path, help="a private key generated for the receiver App, to set its secrets again")
+    parser.add_argument("--install-wait", type=float, default=120, help="seconds to wait for an App installation (default: %(default)s)")
+    parser.add_argument("--callback-port", type=int, default=0, help="local port for GitHub's redirect after creating an App (default: any free port)")
     parser.add_argument("--check", action="store_true", help="self-check only: read everything and report; change nothing")
     return parser.parse_args(argv)
 
@@ -406,12 +523,17 @@ def options_from_args(args: argparse.Namespace) -> Options:
                    validate_workflow=sync_templates.check_workflow_name(args.validate_workflow) if args.validate_workflow else None,
                    required_check=args.required_check, approvals=args.approvals, app_owner=args.app_owner,
                    secret_scope=args.secret_scope, secret_visibility=args.secret_visibility,
-                   product_repos=tuple(args.product_repo), check_only=args.check)
+                   product_repos=tuple(args.product_repo), check_only=args.check,
+                   dispatch_app_name=args.dispatch_app_name, receiver_app_name=args.receiver_app_name,
+                   dispatch_key_file=args.dispatch_key_file, receiver_key_file=args.receiver_key_file,
+                   install_wait=args.install_wait, callback_port=args.callback_port)
 
 
-def main(argv: Optional[List[str]] = None, client: Any = None, git: GitRunner = git_runner, prompt: Any = None) -> int:
+def main(argv: Optional[List[str]] = None, client: Any = None, git: GitRunner = git_runner, prompt: Any = None,
+         code_source: Any = None, remote_url: Optional[str] = None) -> int:
     options = options_from_args(parse_args(argv))
-    session = Session(options, client or GhClient(), git=git, prompt=prompt)
+    options.remote_url = remote_url
+    session = Session(options, client or GhClient(), git=git, prompt=prompt, code_source=code_source)
     results = run(session, [step_preflight, step_self_check] if options.check_only else None)
     print(report(results))
     return exit_code(results)
