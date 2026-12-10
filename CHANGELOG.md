@@ -12,6 +12,10 @@
 
 - The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
 
+### Fixed
+
+- None.
+
 ### Migration Notes
 
 - A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
