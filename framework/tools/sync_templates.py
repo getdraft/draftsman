@@ -3,9 +3,9 @@
 
 GitHub does not expand expressions in a ``workflow_run`` trigger, so the merge workflow's
 ``workflows: [...]`` list cannot read a variable. The validation workflow's display name is
-therefore written into the copied files instead. This renders the receiver and merge templates
-with one name, everywhere it appears, so the three places that must agree (the merge trigger, the
-merge step and the receiver's publish step) cannot drift apart.
+therefore written into the copied files instead. This renders the validation, receiver and merge
+templates with one name, everywhere it appears, so the places that must agree (the validation
+workflow's name, the merge trigger, the merge step and the receiver's publish step) cannot drift apart.
 
 The templates ship with the framework's own name, ``Validate Catalog``. A drafting table whose
 validation workflow has another ``name:`` renders them with ``--validate-workflow``.
@@ -40,6 +40,7 @@ WORKFLOW_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,200}$")
 
 # Template file -> the path it is copied to on the drafting table, relative to the repository root.
 CENTRAL_WORKFLOWS: Dict[str, str] = {
+    "drafting-table-validate.yml.tmpl": ".github/workflows/draft-validate.yml",
     "drafting-table-receiver.yml.tmpl": ".github/workflows/draft-sdp-receiver.yml",
     "drafting-table-sync-merge.yml.tmpl": ".github/workflows/draft-sdp-sync-merge.yml",
 }
@@ -53,6 +54,7 @@ def _placeholders(name: str) -> List[tuple]:
     quoted = json.dumps(name)
     return [
         (f"workflows: [{json.dumps(DEFAULT_VALIDATE_WORKFLOW)}]", f"workflows: [{quoted}]"),
+        (f"name: {json.dumps(DEFAULT_VALIDATE_WORKFLOW)}", f"name: {quoted}"),
         (f"VALIDATE_WORKFLOW: {json.dumps(DEFAULT_VALIDATE_WORKFLOW)}", f"VALIDATE_WORKFLOW: {quoted}"),
         (f"${{VALIDATE_WORKFLOW:-{DEFAULT_VALIDATE_WORKFLOW}}}", f"${{VALIDATE_WORKFLOW:-{name}}}"),
     ]

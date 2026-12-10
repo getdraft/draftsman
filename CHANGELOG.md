@@ -1,3 +1,27 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a bootstrap tool and a validation workflow template under `framework/tools/` and `templates/`, and `sync_templates.py` renders the new template too.
+
+### Added
+
+- `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
+- `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
+- The Running the Bootstrap section of `drafting-table-bootstrap.md`.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.25.8 - 2026-12-10
 
 ### Compatibility Impact

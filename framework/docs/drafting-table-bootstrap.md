@@ -58,3 +58,24 @@ Each line is one of:
 * `BLOCKED`: you cannot continue as this person (not signed in, not an admin of an existing table, a missing tool or token scope).
 
 The command exits 0 when nothing is `OWNER` or `BLOCKED`, and 1 otherwise. It needs `git`, `gh` (signed in with the `repo` and `workflow` scopes, plus `admin:org` for organization secrets) and `openssl` (used later to confirm the Apps' installations).
+
+## Running the Bootstrap
+
+From a DRAFT framework checkout (for example the one `install-draft-table.sh` makes):
+
+```bash
+python3 framework/tools/bootstrap_table.py --owner <organization> --table <drafting-table-repo> --workdir <folder>
+```
+
+It runs these steps in order and stops at the first one that cannot finish, saying why:
+
+1. **preflight**: the permission minimums above. `OWNER` or `BLOCKED` stops before anything changes.
+2. **repository**: creates the drafting table (private) if it does not exist.
+3. **workspace**: clones the table into `<folder>/<table>`, vendors `.draft/framework`, lays out `catalog/` and `configurations/` (an existing file is never overwritten), and writes the validation, receiver and merge workflows with [`sync_templates.py`](decentralized-sdp-setup.md#validation-workflow-name). It records non-secret choices in `.draft/bootstrap.yaml`. Changes are pushed to the default branch only while none of the DRAFT rulesets exist yet; after that they go to a `draft-bootstrap/<commit>` pull request for review, one at a time.
+4. **settings**: turns on **Allow auto-merge** and **Allow GitHub Actions to create and approve pull requests**, and sets the repository variable `DRAFT_SYNC_AUTO_MERGE=true`. If the organization's Actions policy refuses, it stops with what to ask an owner for.
+5. **rulesets**: creates or updates rulesets A, B and C as defined in [Fully Automatic Merge](decentralized-sdp-setup.md#fully-automatic-merge), by name: `DRAFT A: required validation`, `DRAFT B: reviewed pull requests` and `DRAFT C: sync branches`. B and C name the receiver App as their bypass actor, so they wait until the receiver App exists. A ruleset that already enforces at least what is wanted is left alone; one that differs is replaced.
+6. **self-check**: reads everything back and reports anything still missing. Run it on its own at any time with `--check`, which changes nothing.
+
+**Safe to rerun.** Every step compares what is there with what is wanted and changes only the difference; a second run on a finished table makes no change. Options you leave out on a rerun keep the values recorded in `.draft/bootstrap.yaml`.
+
+Options: `--validate-workflow <name>` (the validation workflow's `name:`, default `Validate Catalog`), `--required-check <name>` (the check ruleset A requires, default `validate`, the validation workflow's job id), `--approvals <n>` (ruleset B, default 1), `--app-owner`, `--secret-scope`, `--secret-visibility` and `--product-repo` as for the preflight, `--check`.

@@ -19,6 +19,8 @@ MODULES = [
     "framework/tools/sync_templates.py",
     "framework/tools/bootstrap_github.py",
     "framework/tools/bootstrap_preflight.py",
+    "framework/tools/bootstrap_rulesets.py",
+    "framework/tools/bootstrap_table.py",
 ]
 
 
