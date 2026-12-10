@@ -2803,3 +2803,35 @@ html, body {
 @keyframes catalog-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ── Alert list pages (#view=alerts&type=…) ─────────────────────── */
+.alert-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-top: 8px;
+}
+.alert-list-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-strong, var(--line));
+}
+.alert-list-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.alert-object-link { color: var(--accent-2, var(--accent)); text-decoration: none; font-weight: 500; }
+.alert-object-link:hover, .alert-object-link:focus-visible { text-decoration: underline; }
+.alert-referrers { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.alert-ref-count { font-size: 0.78rem; color: var(--text-muted); }
+.alert-muted { color: var(--text-muted); font-size: 0.8rem; }
+.alert-list-count { font-weight: 700; font-size: 1.1rem; margin-left: 6px; }
+.alert-type-group + .alert-type-group { margin-top: 20px; }
+.alert-stub-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; }
+.alert-stub-list li { display: flex; gap: 8px; align-items: baseline; }
