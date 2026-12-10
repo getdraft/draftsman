@@ -2,24 +2,106 @@
 
 ### Compatibility Impact
 
-- No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
-- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
+- No schema, validation or catalog-contract change; this adds a bootstrap tool and a validation workflow template under `framework/tools/` and `templates/`, and `sync_templates.py` renders the new template too.
 
 ### Added
 
-- A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
-- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
-- `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
-- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
-- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
 - `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
 - `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
 - The Running the Bootstrap section of `drafting-table-bootstrap.md`.
 
 ### Changed
 
-- `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.8 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a bootstrap permissions page and a read-only preflight check under `framework/tools/` that runs only when invoked.
+
+### Added
+
+- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
+- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.7 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a decision proposal document only.
+
+### Added
+
+- `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.6 - 2026-12-10
+
+### Compatibility Impact
+
+- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
+
+### Added
+
+- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
+
+### Changed
+
 - The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+
+## 1.25.5 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
+
+### Added
+
+- A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
+
+### Changed
+
+- `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
 
 ### Fixed
 
@@ -27,8 +109,7 @@
 
 ### Migration Notes
 
-- Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
-- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+- None. Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
 
 ## 1.25.4 - 2026-12-07
 
