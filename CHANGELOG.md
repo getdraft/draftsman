@@ -28,6 +28,7 @@
 - `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
 - `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
 - `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
+- `sdp_sync.py` exposes `read_objects(root)`, the public form of its object reader; `discover_product.py` uses it instead of the private `_read_objects` and imports `sdp_sync` at module level (Rev review of #530).
 
 ### Fixed
 
