@@ -38,7 +38,7 @@ LEVELS = ("ok", "warn", "unknown", "owner", "blocked")
 # files under .github/workflows/), and admin:org only when secrets are set at organization level.
 REQUIRED_SCOPES = ("repo", "workflow")
 ORG_SECRET_SCOPE = "admin:org"
-REQUIRED_TOOLS = (("git", ["git", "--version"]), ("gh", ["gh", "--version"]), ("openssl", ["openssl", "version"]))
+REQUIRED_TOOLS = (("git", ["git", "--version"]), ("gh", ["gh", "--version"]))
 
 
 @dataclass

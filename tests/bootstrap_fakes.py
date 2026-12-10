@@ -21,7 +21,7 @@ class FakeGitHub:
     """
 
     def __init__(self, login: str = "example-admin", scopes: Optional[str] = "repo, workflow, admin:org",
-                 tools: Tuple[str, ...] = ("git", "gh", "openssl")) -> None:
+                 tools: Tuple[str, ...] = ("git", "gh")) -> None:
         self.routes: Dict[Tuple[str, str], Any] = {}
         self.calls: List[Tuple[str, str, Any]] = []
         self.secrets: Dict[str, Dict[str, str]] = {}
@@ -150,3 +150,141 @@ class TableGitHub(FakeGitHub):
             self.pulls.append(pull)
             return Response(201, pull)
         return Response(404, {"message": f"unrouted {method} {route}"})
+
+
+class AppGitHub(TableGitHub):
+    """TableGitHub plus App endpoints: manifest conversion and calls made as an App or installation."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.apps: Dict[str, Dict[str, Any]] = {}        # code -> conversion
+        self.installations: Dict[int, Dict[str, Any]] = {}  # app id -> installation
+        self.app_calls: List[Tuple[str, str]] = []
+        self.manifests: List[Tuple[Dict[str, Any], str]] = []
+        self.next_app = 9000
+
+    def offer_app(self, code: str, slug: str, pem: str) -> None:
+        self.next_app += 1
+        self.apps[code] = {"id": self.next_app, "slug": slug, "pem": pem, "client_secret": "not-for-storage",
+                           "webhook_secret": None, "owner": {"login": self.owner}}
+
+    def install(self, app_id: int, repos: List[str], selection: str = "selected", permissions: Optional[Dict[str, str]] = None) -> None:
+        self.installations[app_id] = {"id": app_id * 10, "account": {"login": self.owner}, "repository_selection": selection,
+                                      "permissions": permissions or {}, "repos": repos}
+
+    def api(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Response:
+        if method.upper() == "POST" and path.startswith("/app-manifests/") and path.endswith("/conversions"):
+            self.calls.append(("POST", path, None))
+            code = path.split("/")[2]
+            return Response(201, copy.deepcopy(self.apps[code])) if code in self.apps else Response(404, {"message": "Not Found"})
+        if method.upper() == "GET" and path.startswith("/apps/"):
+            self.calls.append(("GET", path, None))
+            slug = path.split("/")[2]
+            found = next((a for a in self.apps.values() if a["slug"] == slug), None)
+            return Response(200, {"id": found["id"], "slug": slug}) if found else Response(404, {"message": "Not Found"})
+        if method.upper() == "GET" and "/actions/secrets/" in path:
+            self.calls.append(("GET", path, None))
+            where, name = path.split("/actions/secrets/")
+            key = where.replace("/repos/", "").replace("/orgs/", "org:")
+            return Response(200, {"name": name}) if name in self.secrets.get(key, {}) else Response(404, {})
+        return super().api(method, path, body)
+
+    def app_api(self, token: str, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Response:
+        self.app_calls.append((method, path))
+        if path.startswith("/app/installations?"):
+            app_id = self._jwt_app(token)
+            found = self.installations.get(app_id)
+            return Response(200, [found] if found else [])
+        if path.startswith("/app/installations/") and path.endswith("/access_tokens"):
+            install_id = int(path.split("/")[3])
+            return Response(201, {"token": f"installation-{install_id}"})
+        if path.startswith("/installation/repositories"):
+            install_id = int(token.split("-")[1])
+            found = next(i for i in self.installations.values() if i["id"] == install_id)
+            return Response(200, {"repositories": [{"name": r} for r in found["repos"]]})
+        return Response(404, {"message": "Not Found"})
+
+    @staticmethod
+    def _jwt_app(token: str) -> int:
+        import base64
+        import json as _json
+        claims = token.split(".")[1]
+        claims += "=" * (-len(claims) % 4)
+        return int(_json.loads(base64.urlsafe_b64decode(claims))["iss"])
+
+
+def _der_int(value: int) -> bytes:
+    raw = value.to_bytes(max(1, (value.bit_length() + 8) // 8), "big")
+    return b"\x02" + _der_len(len(raw)) + raw
+
+
+def _der_len(length: int) -> bytes:
+    if length < 0x80:
+        return bytes([length])
+    raw = length.to_bytes((length.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(raw)]) + raw
+
+
+def _test_key() -> Tuple[int, int, int]:
+    import json as _json
+
+    key = _json.loads((Path(__file__).resolve().parent / "fixtures" / "sdp_sync" / "oidc_test_key.json").read_text(encoding="utf-8"))
+    return int(key["n"], 16), int(key["e"], 16), int(key["d"], 16)
+
+
+def test_private_key_pem() -> str:
+    """A PKCS#1 PEM built from the repository's OIDC test key. Test-only; trusted by nothing real."""
+    import base64
+
+    n, e, d = _test_key()
+    body = b"".join(_der_int(v) for v in (0, n, e, d, 1, 1, 1, 1, 1))
+    der = b"\x30" + _der_len(len(body)) + body
+    text = base64.b64encode(der).decode("ascii")
+    lines = [text[i:i + 64] for i in range(0, len(text), 64)]
+    return "-----BEGIN RSA PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END RSA PRIVATE KEY-----\n"
+
+
+def test_public_key() -> Tuple[int, int]:
+    n, e, _ = _test_key()
+    return n, e
+
+
+class FakePrompter:
+    """Says yes at every consent point and, when asked to wait for an install, installs the App as told."""
+
+    def __init__(self, fake: "AppGitHub", install_on: Optional[List[str]] = None, selection: str = "selected",
+                 decline: bool = False) -> None:
+        self.fake, self.install_on, self.selection, self.decline = fake, install_on, selection, decline
+        self.explained: List[Tuple[str, List[str]]] = []
+        self.opened: List[str] = []
+
+    def explain(self, title: str, lines: List[str]) -> None:
+        self.explained.append((title, lines))
+
+    def confirm(self, question: str) -> bool:
+        return not self.decline
+
+    def open_url(self, url: str) -> None:
+        self.opened.append(url)
+
+    def wait(self, message: str) -> None:
+        if self.install_on is None:
+            return
+        slug = self.opened[-1].split("/apps/")[1].split("/")[0]
+        app = next(a for a in self.fake.apps.values() if a["slug"] == slug)
+        kind = "receiver" if slug.endswith("receiver") else "dispatch"
+        perms = {"contents": "write", "metadata": "read"}
+        if kind == "receiver":
+            perms["pull_requests"] = "write"
+        self.fake.install(app["id"], self.install_on or [self.fake.table], self.selection, perms)
+
+
+def manifest_codes(fake: "AppGitHub", pem: str) -> Callable[[Dict[str, Any], str], str]:
+    """A code source that 'creates' the App on the fake GitHub, the way the browser round trip would."""
+    def source(manifest: Dict[str, Any], post_url: str) -> str:
+        kind = "receiver" if "Receiver" in manifest["name"] else "dispatch"
+        code = f"code-{kind}"
+        fake.offer_app(code, f"example-draft-{kind}", pem)
+        fake.manifests.append((manifest, post_url))
+        return code
+    return source

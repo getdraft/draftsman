@@ -91,9 +91,9 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(levels(findings)["owner"], "blocked")
 
     def test_missing_tools_and_scopes_block(self) -> None:
-        fake = organization(FakeGitHub(scopes="repo", tools=("git", "gh")))
+        fake = organization(FakeGitHub(scopes="repo", tools=("git",)))
         got, _, _ = self.run_plan(fake)
-        self.assertEqual(got["tool:openssl"], "blocked")
+        self.assertEqual(got["tool:gh"], "blocked")
         self.assertEqual(got["token-scopes"], "blocked")
         self.assertEqual(got["dispatch-secrets"], "blocked")  # org secrets need admin:org
 
