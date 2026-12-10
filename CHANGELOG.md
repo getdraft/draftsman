@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; the drafting table bootstrap now runs the Apps step in `bootstrap_table.py`, so a bootstrap on a clean organization reaches a complete table.
+
+### Added
+
+- None.
+
+### Changed
+
+- `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.25.10 - 2026-12-10
 
 ### Compatibility Impact
