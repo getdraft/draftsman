@@ -18,6 +18,7 @@
 - The Running the Bootstrap section of `drafting-table-bootstrap.md`.
 - `framework/tools/bootstrap_apps.py`: the pieces of the bootstrap's Apps step (#516). Manifests for the dispatch App (Contents: read and write) and the receiver App (Contents and Pull requests: read and write); a local `127.0.0.1` round trip that sends the manifest to GitHub and catches the one-time code; plain-words explanations shown before each GitHub screen; storing each private key straight into Actions secrets; and a check, signed as the App with an RS256 JWT made in Python, that each installation covers only the drafting table with no extra permission.
 - `framework/tools/registration_policy.py`: the ProductRegistration model's defaults in one place (#518): one registration per repository, a product's registrations grouped by a shared `name`, pins required, a missing `status` treated as `active`, new registrations written as `pending`. A drafting table can override the tunables under `productRegistrations` in `.draft/workspace.yaml`.
+- `framework/tools/discover_product.py`: multi-repository discovery for registering a product (#518). It reads each repository's GitHub ids and default branch, scans its files for what the product is made of, proposes one pinned ProductRegistration per repository with a shared `name` and the policy's new status (`pending`), asks only what it cannot infer, writes nothing without `--write`, and with `--open-pr` opens one pull request on a new branch (never force-pushed). Reruns skip repositories that are already registered.
 
 ### Changed
 
