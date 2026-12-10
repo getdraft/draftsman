@@ -3,6 +3,7 @@
 ### Compatibility Impact
 
 - Backward-compatible schema addition: Domain objects accept an optional `icon` string (`framework/schemas/domain.schema.yaml`). Existing catalogs validate unchanged. The browser generator now writes `docs/assets/domain-icons/` when a Domain resolves to an icon.
+- `docs/user-manual.html` now renders inside the catalog shell and loads `assets/draft-browser.css`, `assets/browser-data.js` and `assets/draft-browser.js` (#540). It needs the matching `draft-browser.js`: an adopting company that regenerates without `--refresh-shell` keeps its older shell script, and the manual's left nav stays empty until the shell is refreshed (the manual content itself is unaffected).
 
 ### Added
 
@@ -10,7 +11,7 @@
 
 ### Changed
 
-- None.
+- The User Manual renders inside the catalog shell (#540): the same left sidebar (brand, ⌘K search, Home / Technology Standards / User Manual nav, User Manual active) as the catalog, without the lifecycle legend. The manual's own table of contents and part links move into the main column. The sidebar and palette markup now live once in `framework/browser/shell-sidebar.html` and `shell-palette.html`, and `generate_browser.py` inserts them into both `index.html` and `user-manual.html`, so the two pages cannot drift.
 
 ### Fixed
 
@@ -18,7 +19,7 @@
 
 ### Migration Notes
 
-- No migration is required. To use the new icons on an adopting company's drafting table, update the vendored framework and regenerate the browser with `--refresh-shell`.
+- No migration is required. To use the new icons on an adopting company's drafting table, update the vendored framework and regenerate the browser with `--refresh-shell`. The same `--refresh-shell` run picks up the User Manual's catalog shell; a hand-edited `docs/index.html` is replaced by that run, as with any shell refresh.
 
 ## 1.26.5 - 2026-12-10
 

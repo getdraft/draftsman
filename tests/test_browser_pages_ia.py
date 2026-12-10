@@ -8,6 +8,7 @@ real catalog's.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -79,7 +80,8 @@ class HarnessMixin:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
 
-    def render(self, data: dict, hash_: str = "", action: str = "") -> dict:
+    def render(self, data: dict, hash_: str = "", action: str = "", *, page: str = "") -> dict:
+        """Render in the fake DOM; ``page="manual"`` loads it the way user-manual.html does."""
         tmp = Path(self._tmp.name)
         data_path = tmp / "data.json"
         data_path.write_text(json.dumps(data), encoding="utf-8")
@@ -88,7 +90,8 @@ class HarnessMixin:
             action_path = tmp / "action.js"
             action_path.write_text(action, encoding="utf-8")
             args.append(str(action_path))
-        result = subprocess.run(args, capture_output=True, text=True, cwd=str(REPO_ROOT))
+        env = {**os.environ, "HARNESS_PAGE": page}
+        result = subprocess.run(args, capture_output=True, text=True, cwd=str(REPO_ROOT), env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 

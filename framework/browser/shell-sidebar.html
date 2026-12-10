@@ -1,0 +1,28 @@
+<!-- Shared catalog shell: brand, ⌘K search, left nav and sidebar blocks.
+     generate_browser.py inserts it into index.html and user-manual.html at the
+     draft:shell-sidebar placeholder so the two pages cannot drift. The left-nav
+     entries themselves come from SIDEBAR_NAV_ITEMS in draft-browser.js. -->
+    <aside class="sidebar">
+      <div class="browser-brand">
+        <img id="draft-logo" class="browser-logo" alt="DRAFT">
+        <div>
+          <h1>DRAFT Catalog</h1>
+          <div class="catalog-name" id="catalog-name"></div>
+          <div class="mode-badge" id="browser-mode"></div>
+        </div>
+      </div>
+      <button id="open-palette" class="sidebar-search-btn">
+        <span>Search catalog…</span>
+        <kbd class="sidebar-search-kbd">⌘K</kbd>
+      </button>
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+      <div class="sidebar-stack">
+        <div id="sidebar-content"></div>
+        <!-- draft:shell-legend -->
+        <div class="legend-block">
+          <div class="legend-title">Lifecycle Legend</div>
+          <div class="legend-list" id="legend"></div>
+        </div>
+        <!-- /draft:shell-legend -->
+      </div>
+    </aside>
