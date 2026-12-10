@@ -32,6 +32,7 @@ if str(TOOLS_ROOT) not in sys.path:
     sys.path.insert(0, str(TOOLS_ROOT))
 
 import registration_policy as rp  # noqa: E402
+import sdp_sync  # noqa: E402
 from bootstrap_github import GhClient, Response, subprocess_runner  # noqa: E402
 from uid_utils import generate_uid  # noqa: E402
 
@@ -122,8 +123,6 @@ def local_paths(root: Path) -> List[str]:
 
 def git_remote(root: Path, run: Run) -> str:
     proc = run(["git", "-C", str(root), "config", "--get", "remote.origin.url"])
-    import sdp_sync
-
     repository = sdp_sync.normalize_github_url(proc.stdout.strip()) if proc.returncode == 0 else None
     if not repository:
         raise DiscoveryError(f"{root} has no GitHub remote named origin; pass the repository as OWNER/NAME instead")
@@ -172,10 +171,8 @@ def existing_registrations(workspace: Optional[Path]) -> Dict[str, tuple]:
     """repository (lowercase owner/name) -> (relative file, registration) already in the workspace."""
     if workspace is None:
         return {}
-    import sdp_sync
-
     found: Dict[str, tuple] = {}
-    for path, obj in sdp_sync._read_objects(workspace / "catalog"):
+    for path, obj in sdp_sync.read_objects(workspace / "catalog"):
         if obj.get("type") != "product_registration":
             continue
         repo = obj.get("repository") if isinstance(obj.get("repository"), dict) else {}
