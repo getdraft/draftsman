@@ -3148,6 +3148,22 @@ function stableHue(key) {
   return hash % 360;
 }
 
+// Relative asset paths only (GitHub Pages project sites and custom domains).
+function safeTileIconSrc(src) {
+  const value = String(src || '');
+  return /^assets\/domain-icons\/[A-Za-z0-9._-]+$/.test(value) ? value : '';
+}
+
+function tileIconMarkup(entry, name, key) {
+  const src = safeTileIconSrc(entry && entry.iconSrc);
+  if (!src) return monogramMarkup(name, key);
+  if (entry.iconKind === 'pictogram') {
+    // Framework pictograms are white line art on the same hashed colour as the monogram.
+    return `<span class="tile-monogram tile-pictogram" aria-hidden="true" style="background:hsl(${stableHue(key || name)} 42% 36%)"><img src="${escapeHtml(src)}" alt="" width="28" height="28"></span>`;
+  }
+  return `<span class="tile-image" aria-hidden="true"><img src="${escapeHtml(src)}" alt="" width="52" height="52"></span>`;
+}
+
 function monogramMarkup(name, key) {
   const hue = stableHue(key || name);
   return `<span class="tile-monogram" aria-hidden="true" style="background:hsl(${hue} 42% 36%)">${escapeHtml(monogramText(name))}</span>`;
@@ -3170,7 +3186,8 @@ function homePillarGroups(sdps) {
         name: entry.name || existing?.pillar.name || formatTitleCase(id.replace(/^business-pillar\./, '').replace(/-/g, ' ')),
         owner: entry.owner || existing?.pillar.owner || null,
         description: typeof entry.description === 'string' ? entry.description : '',
-        icon: typeof entry.icon === 'string' ? entry.icon : ''
+        iconSrc: typeof entry.iconSrc === 'string' ? entry.iconSrc : '',
+        iconKind: typeof entry.iconKind === 'string' ? entry.iconKind : ''
       },
       objects: existing ? existing.objects : []
     };
@@ -3188,7 +3205,7 @@ function pillarTileMarkup({ pillar, objects }) {
     <button type="button" class="home-tile sdp-pillar-tile"
             data-executive-target="pillar-sdps:${escapeHtml(pillar.id)}"
             aria-label="${escapeHtml(`${name}: ${countLabel}`)}">
-      <span class="home-tile-icon">${monogramMarkup(name, pillar.id)}</span>
+      <span class="home-tile-icon">${tileIconMarkup(pillar, name, pillar.id)}</span>
       <span class="home-tile-title">${escapeHtml(name)}</span>
       <span class="home-tile-count">${escapeHtml(countLabel)}</span>
       ${pillar.description ? `<span class="home-tile-desc">${escapeHtml(pillar.description)}</span>` : ''}
@@ -4421,10 +4438,12 @@ function technologyStandardsDomainTileMarkup(group) {
   `;
 }
 
-// The tile icon for a Domain. Slice 4 adds the optional `icon` field; until
-// then every domain gets its deterministic monogram.
+// The tile icon for a Domain: the generator resolves the optional `icon`
+// field (an image path, a framework pictogram key, or a pictogram matching the
+// name / file stem) into iconSrc; anything else gets the monogram.
 function domainIconMarkup(domain) {
-  return monogramMarkup(domain.name || domain.id, domain.uid || domain.id);
+  const source = domain.uid ? (objectLookup[domain.uid] || domain) : domain;
+  return tileIconMarkup(source, source.name || domain.name || domain.id, source.uid || domain.id);
 }
 
 function technologyStandardsComponentRowsMarkup(rows) {

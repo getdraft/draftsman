@@ -165,13 +165,51 @@ service is governed by the lifecycle program, model the vendor product as a
 TechnologyComponent and compose the service-facing architecture separately as
 a deployable object.
 
-## Acceptable Use Technology View
+## Technology Standards View
 
-The generated browser includes an Acceptable Use Technology view. It groups
-capability implementation mappings by domain and shows the capability owner,
-contact, lifecycle status, TechnologyComponent, vendor/product/version,
-configuration, and notes. This is the human-readable technology lifecycle table
-for a company workspace.
+The generated browser's **Technology Standards** page (left nav, or
+`index.html#view=technology-standards`) shows one tile per Domain object in the
+catalog, including domains that have no capabilities or no mapped
+TechnologyComponents yet, so the page matches the content model. Capabilities
+with no domain collect on one Unassigned tile. Opening a domain shows its
+description, a lifecycle summary, and the TechnologyComponents grouped by
+capability; opening a capability shows the capability owner, contact, lifecycle
+status, TechnologyComponent, vendor/product/version, configuration, and notes.
+This is the human-readable technology lifecycle table for a company workspace.
+It replaces the earlier Acceptable Use and Technology Lifecycle views; their old
+links (`#view=acceptable-use`, `#view=technologies`) still open the matching
+Technology Standards page.
+
+Adding a Domain YAML (or an `object_patch` that targets one) and regenerating is
+enough for a new tile to appear; the browser has no list of domain names.
+
+### Domain Tile Icons
+
+A Domain may set an optional `icon`:
+
+```yaml
+icon: compute                          # a framework pictogram key
+# or
+icon: assets/domain-icons/payments.svg # an image in the workspace
+```
+
+The first match wins:
+
+1. An image path (`.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) relative to
+   the workspace root or to the Domain's own folder. The generator copies it to
+   `docs/assets/domain-icons/` and the tile links it with a relative path. Paths
+   outside the workspace are ignored.
+2. A key from the framework pictogram set in `framework/browser/domain-icons/`:
+   `analytics`, `compute`, `data`, `identity`, `integration`, `network`,
+   `observability`, `security`, `delivery`, `ai`, `testing`, `generic`.
+3. With no `icon`, a pictogram whose key matches the Domain's name or file name
+   (or a word in either), as a convenience for the built-in domains.
+4. Otherwise a monogram: the name's initials on a colour derived from the uid,
+   stable across rebuilds.
+
+To give a framework-provided Domain an icon without forking it, add an
+`object_patch` with `patch: {icon: ...}`. An unknown key or a missing file only
+prints a generator warning and falls back to the next rule.
 
 If a user wants a TechnologyComponent added, retired, or moved between
 `candidate`, `preferred`, `existing-only`, `deprecated`, and `retired`, the capability

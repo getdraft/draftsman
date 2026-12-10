@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- Backward-compatible schema addition: Domain objects accept an optional `icon` string (`framework/schemas/domain.schema.yaml`). Existing catalogs validate unchanged. The browser generator now writes `docs/assets/domain-icons/` when a Domain resolves to an icon.
+
+### Added
+
+- Optional `icon` on Domain objects for the browser's Technology Standards tiles (#539): an image path in the workspace (copied to `docs/assets/domain-icons/`), or a key from a new framework pictogram set (`framework/browser/domain-icons/`: analytics, compute, data, identity, integration, network, observability, security, delivery, ai, testing, generic). Without one, a pictogram matching the domain's name or file name is used, else a stable monogram. A workspace can set or override an icon with a Domain object or an `object_patch`, with no browser code change. Business pillars in `.draft/workspace.yaml` accept the same optional `icon`.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required. To use the new icons on an adopting company's drafting table, update the vendored framework and regenerate the browser with `--refresh-shell`.
+
 ## 1.26.5 - 2026-12-10
 
 ### Compatibility Impact
