@@ -164,7 +164,7 @@ Accepted files are stored under `.draft/external_sdps/<owner>__<name>/` (lowerca
   catalog/...                 # from .draft/catalog/..., same relative paths
 ```
 
-Each sync replaces the folder as a snapshot, so a file removed from the product repository disappears from the cache. `validate.py` and the indexes read these folders with the rest of the workspace.
+Each sync replaces the folder as a snapshot, so a file removed from the product repository disappears from the cache. Every tool that reads the workspace loads these folders with the rest of it: `validate.py`, `generate_browser.py`, `generate_indexes.py`, `generate_c4.py`, `generate_backstage.py` and `repair_uids.py`. `repair_uids.py` treats the cache as read-only: synced UIDs count as used, so a new UID never collides with a product's, but it never rewrites a cached file. Fix a product's UIDs in the product repository and sync again.
 
 ## Pull Requests and Required Checks
 
