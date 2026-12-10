@@ -3,14 +3,17 @@
 ### Compatibility Impact
 
 - No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
+- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
 
 ### Added
 
 - A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
+- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
 
 ### Changed
 
 - `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
+- The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
 
 ### Fixed
 
@@ -18,7 +21,8 @@
 
 ### Migration Notes
 
-- None. Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
+- Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
+- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
 
 ## 1.25.4 - 2026-12-07
 
