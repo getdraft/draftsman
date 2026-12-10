@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a decision proposal document only.
+
+### Added
+
+- `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.25.6 - 2026-12-10
 
 ### Compatibility Impact
