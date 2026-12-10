@@ -20,6 +20,7 @@ EXPECTED = {
     "draftsman-update": "Author",
     "draftsman-maturity": "Author",
     "draftsman-diagram": "Author",
+    "draftsman-bootstrap": "Author",
 }
 
 

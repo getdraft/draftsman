@@ -61,7 +61,7 @@ The command exits 0 when nothing is `OWNER` or `BLOCKED`, and 1 otherwise. It ne
 
 ## Running the Bootstrap
 
-From a DRAFT framework checkout (for example the one `install-draft-table.sh` makes):
+An AI assistant can run this for you with the `draftsman-bootstrap` skill: it runs the preflight first, explains each finding and each GitHub screen, and asks only for what it cannot find out. To run it yourself, from a DRAFT framework checkout (for example the one `install-draft-table.sh` makes):
 
 ```bash
 python3 framework/tools/bootstrap_table.py --owner <organization> --table <drafting-table-repo> --workdir <folder>

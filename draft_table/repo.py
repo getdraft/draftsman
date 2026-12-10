@@ -483,6 +483,50 @@ def framework_status(workspace: Path, framework_repo: Path = REPO_ROOT) -> dict[
     }
 
 
+def sync_templates_module(framework_repo: Path = REPO_ROOT) -> Any:
+    """``sync_templates`` from the framework's own tools folder (the one being vendored)."""
+    import importlib.util
+
+    tools = resolve_framework_root(framework_repo) / "tools"
+    spec = importlib.util.spec_from_file_location("draft_sync_templates", tools / "sync_templates.py")
+    if spec is None or spec.loader is None:
+        raise FileNotFoundError(tools / "sync_templates.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def install_sync_workflows(workspace: Path, framework_repo: Path = REPO_ROOT) -> list[Path]:
+    """Add the drafting table's validation, receiver and merge workflows that are missing (#516, gap 5b).
+
+    The validation workflow name is the one ``.draft/bootstrap.yaml`` records, else the shipped default.
+    Existing workflow files are never changed here; ``sync_templates.py --check`` reports their drift.
+    """
+    import yaml
+
+    sync_templates = sync_templates_module(framework_repo)
+    source_root = resolve_framework_root(framework_repo)
+    templates = next((root for root in (source_root / "templates" / "github", source_root.parent / "templates" / "github")
+                      if (root / "drafting-table-receiver.yml.tmpl").exists()), None)
+    if templates is None:
+        return []
+    name = sync_templates.DEFAULT_VALIDATE_WORKFLOW
+    record = workspace / ".draft" / "bootstrap.yaml"
+    if record.is_file():
+        data = yaml.safe_load(record.read_text(encoding="utf-8")) or {}
+        if isinstance(data, dict) and data.get("validateWorkflow"):
+            name = str(data["validateWorkflow"])
+    created: list[Path] = []
+    for template, relative in sync_templates.CENTRAL_WORKFLOWS.items():
+        target = workspace / relative
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(sync_templates.render_template(template, name, templates), encoding="utf-8")
+        created.append(target)
+    return created
+
+
 def ensure_workspace_layout(workspace: Path, framework_repo: Path = REPO_ROOT) -> list[Path]:
     import yaml
 
@@ -497,6 +541,7 @@ def ensure_workspace_layout(workspace: Path, framework_repo: Path = REPO_ROOT) -
     copied = vendor_framework(workspace, framework_repo, overwrite=False)
     created.extend(copied)
     created.extend(copy_workspace_templates(workspace, framework_repo, overwrite=False))
+    created.extend(install_sync_workflows(workspace, framework_repo))
 
     workspace_yaml = workspace / ".draft" / "workspace.yaml"
     if not workspace_yaml.exists():

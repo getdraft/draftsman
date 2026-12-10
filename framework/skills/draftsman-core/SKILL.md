@@ -69,3 +69,4 @@ Load the one that matches the request, after this skill:
 - `draftsman-update`: upgrade the vendored framework (Author profile).
 - `draftsman-maturity`: engineering maturity checks for repositories (Author profile).
 - `draftsman-diagram`: the published diagram pages, layout records and Mermaid or C4 text (Author profile).
+- `draftsman-bootstrap`: set up or repair a company's drafting table for automatic product syncs (Author profile).
