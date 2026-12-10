@@ -57,9 +57,10 @@ class Central:
         path.write_text(text, encoding="utf-8")
 
     def pin_repository(self, repo_id: str | None = None, owner_id: str | None = None) -> None:
-        """Insert repository.id / repository.ownerId as raw YAML tokens, such as 424242 or '\"424242\"'."""
+        """Replace the fixture's pins with raw YAML tokens, such as 424242 or '\"424242\"'; None leaves a field out."""
         path = self.registration_path()
-        text = path.read_text(encoding="utf-8")
+        text = "".join(line for line in path.read_text(encoding="utf-8").splitlines(keepends=True)
+                       if not line.startswith(("  id: ", "  ownerId: ")))
         block = ""
         if repo_id is not None:
             block += f"  id: {repo_id}\n"
@@ -324,8 +325,8 @@ class RepositoryIdTests(unittest.TestCase):
     def test_a_pinned_registration_rejects_a_token_with_no_repository_id(self) -> None:
         central = Central(self)
         central.pin_repository(str(REPO_ID))
-        central.rejects(signed(), "repository_id is missing, not 424242 pinned")
-        result = central.receive(signed())
+        central.rejects(signed(repository_id=None), "repository_id is missing, not 424242 pinned")
+        result = central.receive(signed(repository_id=None))
         self.assertTrue(result.identity_verified)
 
     def test_a_rename_keeps_working_when_the_permanent_id_matches(self) -> None:
@@ -351,7 +352,10 @@ class RepositoryIdTests(unittest.TestCase):
         self.assertEqual(result.warnings, [])
 
     def test_an_unpinned_registration_accepts_any_repository_id_and_warns(self) -> None:
-        result = Central(self).receive(signed(repository_id="999999", repository_owner_id="8888"))
+        # Validation refuses an unpinned registration (#518); receive still tolerates one already merged.
+        central = Central(self)
+        central.pin_repository()
+        result = central.receive(signed(repository_id="999999", repository_owner_id="8888"))
         self.assertEqual(result.status, "accepted", result.message)
         self.assertEqual(len(result.warnings), 1)
         self.assertIn("repository.id is not pinned on ProductRegistration 01M7SYNC03-PR01", result.warnings[0])

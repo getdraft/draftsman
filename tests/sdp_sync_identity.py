@@ -23,6 +23,7 @@ N, E, D = int(_KEY["n"], 16), int(_KEY["e"], 16), int(_KEY["d"], 16)
 KID = _KEY["kid"]
 CENTRAL = "example-org/drafting-table"
 AUDIENCE = sdp_sync.audience_for(CENTRAL)
+FIXTURE_IDS = {"example-org/absence-service": {"repository_id": "424242", "repository_owner_id": "1001"}}
 
 
 def b64url(data: bytes) -> str:
@@ -54,6 +55,8 @@ def claims_for(repository: str, commit: str, ref: str = "refs/heads/main", /, **
     claims = {"iss": sdp_sync.OIDC_ISSUER, "aud": AUDIENCE, "repository": repository, "repository_owner": repository.split("/")[0],
               "ref": ref, "sha": commit, "event_name": "push", "iat": now, "nbf": now, "exp": now + 300,
               "sub": f"repo:{repository}:ref:{ref}"}
+    # GitHub always sends the permanent ids; these match the fixture registration's pins.
+    claims.update(FIXTURE_IDS.get(repository.lower(), {}))
     claims.update(overrides)
     return {k: v for k, v in claims.items() if v is not None}
 

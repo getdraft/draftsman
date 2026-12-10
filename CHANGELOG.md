@@ -4,6 +4,7 @@
 
 - No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
 - The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
+- **Minor (contract change, #518).** `product-registration.schema.yaml` gains an optional `status` (`pending`, `active`, `suspended`), and `validate.py` now fails a GitHub ProductRegistration that does not pin `repository.id` and `repository.ownerId` (before, only `receive` warned). `receive` refuses a `pending` or `suspended` registration. A registration without `status` is treated as `active` and warns (deprecated), so existing registrations keep syncing once they are pinned.
 
 ### Added
 
@@ -16,6 +17,7 @@
 - `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
 - The Running the Bootstrap section of `drafting-table-bootstrap.md`.
 - `framework/tools/bootstrap_apps.py`: the pieces of the bootstrap's Apps step (#516). Manifests for the dispatch App (Contents: read and write) and the receiver App (Contents and Pull requests: read and write); a local `127.0.0.1` round trip that sends the manifest to GitHub and catches the one-time code; plain-words explanations shown before each GitHub screen; storing each private key straight into Actions secrets; and a check, signed as the App with an RS256 JWT made in Python, that each installation covers only the drafting table with no extra permission.
+- `framework/tools/registration_policy.py`: the ProductRegistration model's defaults in one place (#518): one registration per repository, a product's registrations grouped by a shared `name`, pins required, a missing `status` treated as `active`, new registrations written as `pending`. A drafting table can override the tunables under `productRegistrations` in `.draft/workspace.yaml`.
 
 ### Changed
 
@@ -24,6 +26,7 @@
 - `bootstrap_preflight.py` no longer requires `openssl`: the App token is signed in Python.
 - `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
 - `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
+- `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
 
 ### Fixed
 
@@ -33,6 +36,7 @@
 
 - Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
 - A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+- Before upgrading, pin every GitHub ProductRegistration: add `repository.id` (`gh api repos/OWNER/NAME --jq .id`) and `repository.ownerId` (`--jq .owner.id`), and add `status: active` to stop the deprecation warning. A drafting table that cannot pin yet can set `productRegistrations.requirePinnedRepository: false` in `.draft/workspace.yaml` to keep the old warning-only behaviour while it does. No file is rewritten automatically.
 
 ## 1.25.4 - 2026-12-07
 

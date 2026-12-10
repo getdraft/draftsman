@@ -6,7 +6,7 @@ These protocols apply to any harness. Where a step needs a capability, the profi
 
 - Scaffold `catalog/engineering/product-registrations/product-reg-<name>.yaml` against `product-registration.schema.yaml`.
 - Set `repository.url`, `repository.defaultBranch`, `sdpManifest.path` (`.draft/sdp.yaml`) and `owner.team`.
-- When the product repository is on GitHub and `gh api repos/OWNER/NAME` succeeds, set `repository.id` from `--jq .id` and `repository.ownerId` from `--jq .owner.id`. Leave both unset when that lookup cannot be run; the receiver then matches by repository name and warns on every sync. Do not copy an id out of a sync warning.
+- When the product repository is on GitHub and `gh api repos/OWNER/NAME` succeeds, set `repository.id` from `--jq .id` and `repository.ownerId` from `--jq .owner.id`. Both are required: validation fails without them, so when the lookup cannot be run, stop and ask for the ids instead of leaving them out. Do not copy an id out of a sync warning. Write `status: pending` on a new registration (the workspace's `productRegistrations.newStatus`); the approving Draft Admin sets `active`.
 - Search the catalog first. Do not create a second registration for a product that already has one.
 
 ## Local repository initialisation (Author profile)

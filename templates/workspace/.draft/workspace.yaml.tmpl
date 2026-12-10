@@ -31,6 +31,12 @@ requirements:
 contribution:
   branchingStrategy: {{branching_strategy}}
 
+# Optional ProductRegistration policy; these are the defaults (framework/tools/registration_policy.py).
+# productRegistrations:
+#   requirePinnedRepository: true   # an unpinned GitHub registration fails validation
+#   missingStatus: active           # a registration without status is treated as this
+#   newStatus: pending              # what the skill and discovery write for a new registration
+
 # Optional company vocabulary lists. Declare lists gradually. Use advisory while
 # onboarding and gated when the company wants validation to block non-standard values.
 vocabulary: {}
