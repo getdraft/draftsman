@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a team repository CI workflow template under `templates/github/`, which a product team installs only if it wants the checks.
+
+### Added
+
+- `templates/github/product-repo-draft-ci.yml.tmpl`: the team repository CI workflow (#519). On pull requests it runs the **DRAFT YAML drift** and **DRAFT preview** checks (names configurable with `DRAFT_DRIFT_CHECK_NAME` and `DRAFT_PREVIEW_CHECK_NAME`); on the default branch it syncs changed DRAFT YAML after the preview passes, with the sync workflow's own steps, and opens the YAML pull request for team review when components changed without YAML. `decentralized-sdp-setup.md` gains a Team Repository CI section.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- The product sync template's example central repository name was a company name; it is now `drafting-table`. `team_ci.py` falls back to the head commit when a push's previous tip no longer exists.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.26.2 - 2026-12-10
 
 ### Compatibility Impact
