@@ -2,7 +2,7 @@
 
 ### Compatibility Impact
 
-- None.
+- No schema, validation or catalog-contract change; this adds a decision proposal document only.
 
 ### Added
 
@@ -18,7 +18,7 @@
 
 ### Migration Notes
 
-- None.
+- No migration is required.
 
 ## 1.25.6 - 2026-12-10
 
