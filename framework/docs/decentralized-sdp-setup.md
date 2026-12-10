@@ -23,6 +23,8 @@ DRAFT 1.0 establishes a clean line of demarcation across three content groups:
 
 The product repository is the source of truth for its own content. The central workspace keeps a cached copy, checks it, and publishes it through a pull request. `drafting-table` never holds credentials for product repositories.
 
+Who can set up the drafting table, and how to check it before changing anything: [drafting-table-bootstrap.md](drafting-table-bootstrap.md).
+
 ## How a Sync Works
 
 All of the logic lives in one tested tool, `framework/tools/sdp_sync.py`. The two workflow templates only call it.

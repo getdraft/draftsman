@@ -1,3 +1,26 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a bootstrap permissions page and a read-only preflight check under `framework/tools/` that runs only when invoked.
+
+### Added
+
+- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
+- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.25.7 - 2026-12-10
 
 ### Compatibility Impact
