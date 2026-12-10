@@ -142,6 +142,9 @@ def changed_paths(repo_root: Path, base: str, head: str, run: Run = default_run)
     else:
         args = ["git", "-C", str(repo_root), "diff", "--name-only", f"{base}...{head}"]
     proc = run(args)
+    if proc.returncode != 0 and args[3] == "diff":
+        # The previous tip is gone (a force-push upstream): compare the head commit alone.
+        return changed_paths(repo_root, "", head, run)
     if proc.returncode != 0:
         raise CiError(f"could not list the changed files ({' '.join(args[3:])}): {proc.stderr.strip()}")
     return [line for line in proc.stdout.splitlines() if line]

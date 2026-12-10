@@ -115,7 +115,11 @@ For each repository it reads GitHub's permanent ids and default branch (`gh api 
 
 ### 4. Product repository
 
-1. Copy `templates/github/product-repo-sync.yml.tmpl` to `.github/workflows/draft-sync.yml`. Its job already has `permissions: id-token: write` (for the OIDC token) and `contents: read`.
+1. Copy **one** of the two product templates to `.github/workflows/`:
+   * `templates/github/product-repo-draft-ci.yml.tmpl` as `draft.yml`, the **team CI workflow** (recommended, see [Team Repository CI](#team-repository-ci)): drift check and preview on pull requests, then the sync and the YAML pull request on the default branch.
+   * `templates/github/product-repo-sync.yml.tmpl` as `draft-sync.yml`: the sync alone, on pushes that change `.draft/`.
+
+   Both sync jobs have `permissions: id-token: write` (for the OIDC token) and `contents: read`, and use the same pack, dispatch and await steps. Do not install both: each would sync the same commit.
 2. Optional repository variables:
    * `DRAFT_FRAMEWORK_REF`: the framework tag the sender's tool is checked out at (default `main`). Pin it to the central workspace's framework version.
    * `DRAFT_SYNC_AWAIT_MINUTES`: how long the run waits for the central result (default 20).
@@ -138,6 +142,35 @@ serviceGroups:
       - ref: 01M7EXMP02-PC01
         diagramTier: application
 ```
+
+## Team Repository CI
+
+`templates/github/product-repo-draft-ci.yml.tmpl` (workflow **DRAFT**) runs `framework/tools/team_ci.py` in the product team's repository (#519):
+
+| Job (check name) | When | What it does |
+| --- | --- | --- |
+| **DRAFT YAML drift** | Pull requests (also when labels change) | Flags a change to component paths (sources, Dockerfiles, compose, Terraform, Helm, Kubernetes, deploy and infra folders, OpenAPI and proto files, package manifests) that comes without a change to `.draft/sdp.yaml` or `.draft/catalog/`. A warning by default; `mode: fail` fails the check. The `draft-no-change` label records that the architecture did not change. |
+| **DRAFT preview** | Pull requests and pushes | Checks out the drafting table read-only with the dispatch App token, applies this commit's YAML to a temporary copy the way `receive` stores a sync (registration and its `status`, ownership, references), and runs the drafting table's full `validate.py`. Skipped with a notice when the App secret is not available, for example on a pull request from a fork. |
+| Sync DRAFT YAML to the drafting table | Pushes to the default branch, after the preview passes | When the push changed the DRAFT YAML: the same pack, dispatch and await steps as `product-repo-sync.yml.tmpl`. The receiver App then opens and auto-merges the sync pull request on the drafting table, shown as `<receiver-app-slug>[bot]`. |
+| Open the DRAFT YAML pull request | Pushes to the default branch | When components changed without YAML and the merged pull request had no `draft-no-change` label: opens a pull request from `draft-yaml/<sha>` that lists the unreviewed paths in `.draft/review.yaml` and asks the team to update the YAML on that branch, or to merge it as is to record the review. Later drift is added to the open pull request with new commits; nothing is force-pushed. |
+
+Make the drift or preview check required with a ruleset on the product repository if the team wants it to block merges. Rename the checks with the repository variables `DRAFT_DRIFT_CHECK_NAME` and `DRAFT_PREVIEW_CHECK_NAME`; a required check must then use the new name.
+
+**Settings.** The YAML pull request uses the workflow's `GITHUB_TOKEN` (`contents: write`, `pull-requests: write`) and needs **Allow GitHub Actions to create and approve pull requests** on the product repository. Its commits are authored as `github-actions[bot]`, the same identity `sdp_sync.py` commits with; the sync commits on the drafting table also stay `github-actions[bot]`.
+
+**Tunables** live in the product repository's `.draft/ci.yaml`; every key is optional and defaults to the value in `team_ci.DEFAULTS`:
+
+```yaml
+mode: warn                      # warn | fail (pull requests only; a push is never failed)
+componentPaths: [ "src/**", "**/Dockerfile", "**/*.tf" ]   # replaces the default list
+ignorePaths: [ "**/*.md", "docs/**", "tests/**" ]
+draftPaths: [ ".draft/sdp.yaml", ".draft/catalog/**" ]
+acknowledgeLabel: draft-no-change
+reviewFile: .draft/review.yaml
+yamlBranchPrefix: draft-yaml/
+```
+
+`.draft/review.yaml` is not sent to the drafting table: `pack` sends only `.draft/sdp.yaml` and `.draft/catalog/`.
 
 ## Tokens and Permissions
 

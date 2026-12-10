@@ -27,7 +27,7 @@ class SetupGuideTests(unittest.TestCase):
     def test_every_secret_and_variable_the_templates_read_is_documented(self) -> None:
         names = template_names(r"(?:secrets|vars)\.([A-Z_]+)")
         self.assertEqual(names, {"DRAFT_APP_ID", "DRAFT_APP_PRIVATE_KEY", "DRAFT_CENTRAL_REPO_NAME", "DRAFT_FRAMEWORK_REF",
-                                 "DRAFT_RECEIVER_APP_ID", "DRAFT_RECEIVER_APP_PRIVATE_KEY",
+                                 "DRAFT_DRIFT_CHECK_NAME", "DRAFT_PREVIEW_CHECK_NAME", "DRAFT_RECEIVER_APP_ID", "DRAFT_RECEIVER_APP_PRIVATE_KEY",
                                  "DRAFT_SYNC_AUTO_MERGE", "DRAFT_SYNC_AWAIT_MINUTES"})
         for name in names:
             self.assertIn(f"`{name}`", GUIDE)

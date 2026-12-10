@@ -35,7 +35,7 @@ jobs:
         with:
           app-id: ${{ secrets.DRAFT_APP_ID }}
           private-key: ${{ secrets.DRAFT_APP_PRIVATE_KEY }}
-          repositories: "${{ secrets.DRAFT_CENTRAL_REPO_NAME }}" # e.g. frontline-drafting-table
+          repositories: "${{ secrets.DRAFT_CENTRAL_REPO_NAME }}" # e.g. drafting-table
 
       - name: Checkout the DRAFT sync tool
         uses: actions/checkout@v4

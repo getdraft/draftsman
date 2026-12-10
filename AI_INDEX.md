@@ -496,6 +496,7 @@ These are sample catalog objects used to validate and demonstrate the framework.
 | templates/github/drafting-table-receiver.yml.tmpl | DRAFT Framework 1.0 — Central Receiver GitHub Action |
 | templates/github/drafting-table-sync-merge.yml.tmpl | DRAFT Framework 1.0 — Merge a confined sync pull request after validation |
 | templates/github/drafting-table-validate.yml.tmpl | DRAFT Framework 1.0 — Validate the drafting table on every pull request and on the default branch |
+| templates/github/product-repo-draft-ci.yml.tmpl | DRAFT Framework: Team Repository CI (#519) |
 | templates/github/product-repo-sync.yml.tmpl | DRAFT Framework 1.0 — Product Repo Sync GitHub Action |
 | templates/host.yaml.tmpl | Reusable YAML authoring template. |
 | templates/network-service.yaml.tmpl | Reusable YAML authoring template. |

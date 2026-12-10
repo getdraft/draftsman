@@ -1,0 +1,277 @@
+# DRAFT Framework: Team Repository CI (#519)
+# One workflow per product team repository. Copy it to .github/workflows/draft.yml.
+#
+# On a pull request:
+#   * DRAFT YAML drift: flags component changes that come without a .draft/sdp.yaml or .draft/catalog/ update
+#     (a warning; set mode: fail in .draft/ci.yaml to fail instead). The draft-no-change label clears it.
+#   * DRAFT preview: applies this commit's YAML to a read-only checkout of the drafting table the way the
+#     receiver stores a sync, and runs the drafting table's full validation.
+# On a push to the default branch:
+#   * the same preview, then the sync to the drafting table when the DRAFT YAML changed (dispatch App);
+#   * the YAML pull request for team review when components changed without YAML (GITHUB_TOKEN).
+#
+# Secrets: DRAFT_APP_ID, DRAFT_APP_PRIVATE_KEY, DRAFT_CENTRAL_REPO_NAME (the dispatch App, as for the sync
+# workflow). Variables: DRAFT_FRAMEWORK_REF, DRAFT_SYNC_AWAIT_MINUTES, and DRAFT_DRIFT_CHECK_NAME /
+# DRAFT_PREVIEW_CHECK_NAME to rename the two checks. The YAML pull request needs "Allow GitHub Actions to
+# create and approve pull requests" on this repository. Its commits are authored as github-actions[bot].
+# Values reach the scripts only through environment variables and files, never as script text.
+name: DRAFT
+
+on:
+  pull_request:
+    types: [ opened, synchronize, reopened, labeled, unlabeled ]
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: ${{ vars.DRAFT_DRIFT_CHECK_NAME || 'DRAFT YAML drift' }}
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Product Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout the DRAFT tools
+        uses: actions/checkout@v4
+        with:
+          repository: getdraft/draftsman
+          # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
+          ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
+          path: .draft-sync-tool
+          sparse-checkout: framework/tools
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Check DRAFT YAML Drift
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          python3 .draft-sync-tool/framework/tools/team_ci.py drift \
+            --repo-root . --base "$BASE" --head "$HEAD" --labels "$LABELS" --event pull_request \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+  preview:
+    name: ${{ vars.DRAFT_PREVIEW_CHECK_NAME || 'DRAFT preview' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the Dispatch App
+        id: app
+        env:
+          HAS_APP: ${{ secrets.DRAFT_APP_ID != '' }}
+        run: |
+          if [ "$HAS_APP" = "true" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice title=DRAFT preview::Skipped: the DRAFT_APP_ID secret is not available here (for example, a pull request from a fork)."
+          fi
+
+      - name: Checkout Product Repository
+        if: steps.app.outputs.present == 'true'
+        uses: actions/checkout@v4
+
+      - name: Generate Ephemeral App Token for Central Workspace
+        if: steps.app.outputs.present == 'true'
+        id: generate_token
+        # v1.12.0. Pinned to a commit because this step receives the App private key.
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547
+        with:
+          app-id: ${{ secrets.DRAFT_APP_ID }}
+          private-key: ${{ secrets.DRAFT_APP_PRIVATE_KEY }}
+          repositories: "${{ secrets.DRAFT_CENTRAL_REPO_NAME }}" # e.g. drafting-table
+
+      - name: Checkout the Drafting Table (read only)
+        if: steps.app.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/${{ secrets.DRAFT_CENTRAL_REPO_NAME }}
+          token: ${{ steps.generate_token.outputs.token }}
+          path: .draft-table
+          persist-credentials: false
+
+      - name: Checkout the DRAFT tools
+        if: steps.app.outputs.present == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: getdraft/draftsman
+          # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
+          ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
+          path: .draft-sync-tool
+          sparse-checkout: framework/tools
+
+      - name: Set up Python
+        if: steps.app.outputs.present == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        if: steps.app.outputs.present == 'true'
+        run: python -m pip install --quiet pyyaml
+
+      - name: Preview the Drafting Table with this YAML
+        if: steps.app.outputs.present == 'true'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 .draft-sync-tool/framework/tools/team_ci.py preview \
+            --repo-root . --repository "$REPOSITORY" --table .draft-table --commit "$COMMIT" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+  sync:
+    name: Sync DRAFT YAML to the drafting table
+    if: github.event_name == 'push'
+    needs: [ preview ]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout Product Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout the DRAFT tools
+        uses: actions/checkout@v4
+        with:
+          repository: getdraft/draftsman
+          # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
+          ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
+          path: .draft-sync-tool
+          sparse-checkout: framework/tools
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Did the DRAFT YAML change
+        id: drift
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          python3 .draft-sync-tool/framework/tools/team_ci.py drift \
+            --repo-root . --base "$BASE" --head "$HEAD" --event push --output "$GITHUB_OUTPUT"
+
+      - name: Generate Ephemeral App Token for Central Workspace
+        if: steps.drift.outputs.draft_changed == 'true'
+        id: generate_token
+        # v1.12.0. Pinned to a commit because this step receives the App private key.
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547
+        with:
+          app-id: ${{ secrets.DRAFT_APP_ID }}
+          private-key: ${{ secrets.DRAFT_APP_PRIVATE_KEY }}
+          repositories: "${{ secrets.DRAFT_CENTRAL_REPO_NAME }}" # e.g. drafting-table
+
+      - name: Pack SDP Payload
+        if: steps.drift.outputs.draft_changed == 'true'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          CORRELATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          CENTRAL_REPOSITORY: ${{ github.repository_owner }}/${{ secrets.DRAFT_CENTRAL_REPO_NAME }}
+        run: |
+          python -m pip install --quiet pyyaml
+          python3 .draft-sync-tool/framework/tools/sdp_sync.py pack \
+            --repo-root . \
+            --repository "$REPOSITORY" \
+            --commit "$COMMIT" \
+            --ref "$REF" \
+            --correlation-id "$CORRELATION_ID" \
+            --central-repository "$CENTRAL_REPOSITORY" \
+            --output "$RUNNER_TEMP/sdp-payload.json"
+
+      - name: Dispatch SDP Payload to Central Workspace
+        if: steps.drift.outputs.draft_changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          CENTRAL_OWNER: ${{ github.repository_owner }}
+          CENTRAL_REPO: ${{ secrets.DRAFT_CENTRAL_REPO_NAME }}
+        run: |
+          jq -n --slurpfile payload "$RUNNER_TEMP/sdp-payload.json" \
+            '{event_type: "sdp_updated", client_payload: $payload[0]}' \
+          | curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              --data @- \
+              "https://api.github.com/repos/$CENTRAL_OWNER/$CENTRAL_REPO/dispatches"
+
+      - name: Await Central Result
+        if: steps.drift.outputs.draft_changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          CENTRAL_REPOSITORY: ${{ github.repository_owner }}/${{ secrets.DRAFT_CENTRAL_REPO_NAME }}
+          CORRELATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          AWAIT_MINUTES: ${{ vars.DRAFT_SYNC_AWAIT_MINUTES }}
+        run: |
+          python3 .draft-sync-tool/framework/tools/sdp_sync.py await-result \
+            --central-repository "$CENTRAL_REPOSITORY" \
+            --repository "$REPOSITORY" \
+            --correlation-id "$CORRELATION_ID" \
+            --timeout-minutes "${AWAIT_MINUTES:-20}" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+  yaml_pr:
+    name: Open the DRAFT YAML pull request
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: draft-yaml-pr
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout Product Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout the DRAFT tools
+        uses: actions/checkout@v4
+        with:
+          repository: getdraft/draftsman
+          # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
+          ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
+          path: .draft-sync-tool
+          sparse-checkout: framework/tools
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+
+      - name: Open or Extend the YAML Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          python3 .draft-sync-tool/framework/tools/team_ci.py yaml-pr \
+            --repo-root . --base "$BASE" --head "$HEAD" --repository "$REPOSITORY" --base-branch "$BASE_BRANCH" \
+            --summary "$GITHUB_STEP_SUMMARY"
