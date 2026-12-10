@@ -520,6 +520,11 @@ def _read_file(path: Path) -> list[dict[str, Any]]:
     return found
 
 
+def read_objects(root: Path) -> list[tuple[Path, dict[str, Any]]]:
+    """Every DRAFT object (YAML mapping with content) under ``root``, with its file, in path order."""
+    return _read_objects(root)
+
+
 def _read_objects(root: Path) -> list[tuple[Path, dict[str, Any]]]:
     if not root.exists():
         return []
