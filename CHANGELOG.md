@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
+
+### Added
+
+- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
+
+### Changed
+
+- The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+
 ## 1.25.5 - 2026-12-10
 
 ### Compatibility Impact

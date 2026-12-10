@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Extend this list whenever a story adds a module under framework/tools/.
 MODULES = [
     "framework/tools/generate_diagram.py",
+    "framework/tools/sync_templates.py",
 ]
 
 
