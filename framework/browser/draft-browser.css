@@ -2703,7 +2703,34 @@ html, body {
 }
 .team-object-link:last-child { border-bottom: none; }
 /* ── SDP pillar + object tile grids ─────────────────────────────── */
+.sdp-pillar-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .sdp-pillar-grid .home-tile { min-height: 160px; }
+
+/* ── Home: Business Pillars section ─────────────────────────────── */
+.home-pillars { margin-top: 8px; }
+.home-pillars .content-row-header { margin-bottom: 12px; }
+
+/* Tiles are buttons everywhere; give them one visible keyboard focus ring. */
+.home-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Deterministic monogram used when a tile has no artwork. */
+.tile-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
 .sdp-object-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .sdp-object-grid .home-tile { min-height: 180px; justify-content: flex-start; }
 
