@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
+
+### Added
+
+- A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
+
+### Changed
+
+- `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
+
+### Fixed
+
+- `generate_browser.py` (and through it `generate_indexes.py`), `generate_c4.py`, `generate_backstage.py` and `repair_uids.py` skipped `.draft/external_sdps/`, contradicting the Cache Layout section of `decentralized-sdp-setup.md` (#520).
+
+### Migration Notes
+
+- None. Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
+
 ## 1.25.4 - 2026-12-07
 
 ### Compatibility Impact

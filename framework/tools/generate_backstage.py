@@ -90,6 +90,10 @@ def workspace_yaml_roots(workspace_root: Path) -> list[Path]:
         roots.append(workspace_catalog)
     elif workspace_root.exists() and workspace_root.name == "catalog":
         roots.append(workspace_root)
+    # Synced product snapshots, loaded wherever validate.py loads them (decentralized-sdp-setup.md, Cache Layout).
+    external_sdps = workspace_root / ".draft" / "external_sdps"
+    if external_sdps.exists():
+        roots.append(external_sdps)
     return roots
 
 

@@ -61,6 +61,10 @@ def workspace_yaml_roots(workspace_root: Path) -> list[Path]:
         roots.append(workspace_catalog)
     elif workspace_root.exists() and workspace_root.name == "catalog":
         roots.append(workspace_root)
+    # Synced product snapshots, loaded wherever validate.py loads them (decentralized-sdp-setup.md, Cache Layout).
+    external_sdps = workspace_root / ".draft" / "external_sdps"
+    if external_sdps.exists():
+        roots.append(external_sdps)
     return roots
 
 
@@ -253,7 +257,16 @@ def main(argv: list[str] | None = None) -> int:
                 doc_path = Path(f"{path.as_posix()}:{idx}")
                 loaded[doc_path] = doc
 
-    object_paths = [path for path, data in loaded.items() if is_first_class_object(data)]
+    # .draft/external_sdps holds product-owned snapshots that every sync replaces. Their UIDs count as used,
+    # so a new UID never collides with a synced product, but those files are never selected or rewritten.
+    external_root = (workspace_root / ".draft" / "external_sdps").resolve()
+
+    def is_synced_snapshot(path: Path) -> bool:
+        return get_base_path(path).resolve().is_relative_to(external_root)
+
+    object_paths = [
+        path for path, data in loaded.items() if is_first_class_object(data) and not is_synced_snapshot(path)
+    ]
     selected = requested_files or {get_base_path(path).resolve() for path in object_paths}
     used_uids = {
         str(data.get("uid"))
@@ -306,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if replacements:
         for path, data in list(updated.items()):
+            if is_synced_snapshot(path):
+                continue
             replaced = replace_refs(data, replacements)
             if replaced != data:
                 updated[path] = replaced
