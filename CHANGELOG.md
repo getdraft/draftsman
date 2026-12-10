@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a multi-repository discovery tool under `framework/tools/` that proposes registrations, and `sdp_sync.py` exposes its object reader as a public function.
+
+### Added
+
+- `framework/tools/discover_product.py`: multi-repository discovery for registering a product (#518). It reads each repository's GitHub ids and default branch, scans its files for what the product is made of, proposes one pinned ProductRegistration per repository with a shared `name` and the policy's new status (`pending`), asks only what it cannot infer, writes nothing without `--write`, and with `--open-pr` opens one pull request on a new branch (never force-pushed). Reruns skip repositories that are already registered.
+
+### Changed
+
+- `sdp_sync.py` exposes `read_objects(root)`, the public form of its object reader; `discover_product.py` uses it instead of the private `_read_objects` and imports `sdp_sync` at module level (Rev review of #530).
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
 ## 1.26.0 - 2026-12-10
 
 ### Compatibility Impact

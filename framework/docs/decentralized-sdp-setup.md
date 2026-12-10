@@ -103,6 +103,16 @@ productRegistrations:
 
 `framework/tools/registration_policy.py` holds the same defaults and the status list.
 
+**Discovering a product's repositories.** `framework/tools/discover_product.py` does the discovery for the Draftsman skill. Give it every repository of the product, as local clones or `OWNER/NAME`:
+
+```bash
+python3 .draft/framework/tools/discover_product.py \
+  --repo ../absence-api --repo ../absence-worker --repo company/absence-infra \
+  --workspace . --name "Absence Management" --owner-team product-absence-time
+```
+
+For each repository it reads GitHub's permanent ids and default branch (`gh api repos/OWNER/NAME`) and scans the files (locally, or through the Git tree API) for an SDP, DRAFT catalog objects, containers, languages, infrastructure and API definitions. It picks the repository with `.draft/sdp.yaml` as the primary and prints one proposed registration per repository, plus only the questions it could not answer (the owner, the product name if not given, the primary when zero or several repositories have an SDP). Nothing is written until `--write`; `--open-pr` then commits the files on `draft-register/<product>` and opens one pull request whose body lists every repository with its pins. A repository that is already registered is left unchanged, so a rerun adds only what is missing, and an existing branch stops it rather than being overwritten.
+
 ### 4. Product repository
 
 1. Copy `templates/github/product-repo-sync.yml.tmpl` to `.github/workflows/draft-sync.yml`. Its job already has `permissions: id-token: write` (for the OIDC token) and `contents: read`.
