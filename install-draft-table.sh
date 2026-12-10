@@ -38,5 +38,10 @@ python3 -m venv "$DRAFT_TABLE_VENV"
 "$DRAFT_TABLE_VENV/bin/python" -m pip install --upgrade pip
 "$DRAFT_TABLE_VENV/bin/python" -m pip install -e "$DRAFT_TABLE_INSTALL_DIR"
 run_onboarding
+echo "The workspace has the drafting table's validation, receiver and merge workflows in .github/workflows/."
+echo "To connect it to GitHub for automatic product syncs (Apps, secrets, rulesets), run:"
+echo "  python3 $DRAFT_TABLE_INSTALL_DIR/framework/tools/bootstrap_preflight.py --owner <owner> --table <table>"
+echo "  python3 $DRAFT_TABLE_INSTALL_DIR/framework/tools/bootstrap_table.py --owner <owner> --table <table>"
+echo "or ask your AI assistant to use the draftsman-bootstrap skill."
 echo "Starting DRAFT Table web UI. Press Ctrl-C to stop it."
 "$DRAFT_TABLE_VENV/bin/draft-table" serve

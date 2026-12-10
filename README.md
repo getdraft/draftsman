@@ -109,7 +109,7 @@ configurations/object-patches/
 
 ## Draftsman Skills
 
-The Draftsman is delivered as portable skills, not as a deployed agent. `framework/skills/` holds `draftsman-core` (the always-loaded base with Evidence Discipline and the Query and Author capability profiles) and the workflow skills `draftsman-author`, `draftsman-query`, `draftsman-review`, `draftsman-update` and `draftsman-maturity`. A company workspace receives them as `.draft/framework/skills/` when the framework is refreshed, and `framework/tools/setup_ide.py` projects them into `.claude/skills/` and an `AGENTS.md` skill index. Any agent that can read these files and run local commands can use them; the harness keeps its own credentials.
+The Draftsman is delivered as portable skills, not as a deployed agent. `framework/skills/` holds `draftsman-core` (the always-loaded base with Evidence Discipline and the Query and Author capability profiles) and the workflow skills `draftsman-author`, `draftsman-query`, `draftsman-review`, `draftsman-update`, `draftsman-maturity`, `draftsman-diagram` and `draftsman-bootstrap`. A company workspace receives them as `.draft/framework/skills/` when the framework is refreshed, and `framework/tools/setup_ide.py` projects them into `.claude/skills/` and an `AGENTS.md` skill index. Any agent that can read these files and run local commands can use them; the harness keeps its own credentials.
 
 ---
 

@@ -25,6 +25,7 @@ DRAFT does not operate an agent for you. It ships the Draftsman as portable skil
 | `draftsman-review` | Reviewing a pull request or auditing catalog quality and compliance | Author |
 | `draftsman-update` | Upgrading the vendored framework (Draft Admins) | Author |
 | `draftsman-maturity` | Engineering maturity checks for a repository | Author |
+| `draftsman-bootstrap` | Set up or repair the drafting table for automatic product syncs | Author |
 
 Each skill is a `SKILL.md` with YAML frontmatter plus optional `references/` files. Nothing in them names a chat product, a runtime or a company.
 

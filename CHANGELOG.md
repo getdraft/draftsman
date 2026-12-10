@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds the `draftsman-bootstrap` skill, and `draft-table onboard` now also adds the three sync workflows to a new workspace when they are missing.
+
+### Added
+
+- The `draftsman-bootstrap` skill (#516): the entry point for setting up or repairing a drafting table. It runs the read-only preflight first and explains every finding, asks only for what it cannot find out, then runs `bootstrap_table.py`, restating each GitHub consent screen in plain words, and reports the self-check.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- New workspaces were missing the drafting table's sync workflows (#516, gap 5b): `draft-table onboard`, which `install-draft-table.sh` runs, now adds `draft-validate.yml`, `draft-sdp-receiver.yml` and `draft-sdp-sync-merge.yml` when they are missing, using the validation workflow name recorded in `.draft/bootstrap.yaml`; existing workflow files are never changed. The installer ends by pointing at the preflight, the bootstrap and the skill.
+
+### Migration Notes
+
+- No migration is required. A workspace that already has the three workflows is left as it is.
+
 ## 1.26.3 - 2026-12-10
 
 ### Compatibility Impact
