@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -72,9 +74,12 @@ def parse_include_output(text: str) -> Response:
 class GhClient:
     """GitHub through the ``gh`` CLI. ``run`` is injectable for tests."""
 
-    def __init__(self, run: Runner = subprocess_runner, gh: str = "gh") -> None:
+    def __init__(self, run: Runner = subprocess_runner, gh: str = "gh", api_url: str = "https://api.github.com",
+                 opener: Any = None) -> None:
         self.run = run
         self.gh = gh
+        self.api_url = api_url.rstrip("/")
+        self.opener = opener or urllib.request.urlopen
 
     def api(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Response:
         args = [self.gh, "api", "--include", "--method", method, path.lstrip("/"),
@@ -88,6 +93,26 @@ class GhClient:
         if response.status == 0:
             raise GitHubError(f"gh api {method} {path} did not return an HTTP response: {(proc.stderr or '').strip()[:200]}")
         return response
+
+    def app_api(self, token: str, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Response:
+        """Call GitHub as an App (JWT) or an installation (token). The token goes in a header, never on argv."""
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        request = urllib.request.Request(f"{self.api_url}/{path.lstrip('/')}", data=data, method=method, headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "draft-bootstrap"})
+        try:
+            with self.opener(request, timeout=30) as reply:
+                raw = reply.read().decode("utf-8")
+                status = reply.status
+        except urllib.error.HTTPError as exc:
+            raw, status = exc.read().decode("utf-8", "replace"), exc.code
+        except urllib.error.URLError as exc:
+            raise GitHubError(f"could not reach {self.api_url}: {exc.reason}") from None
+        try:
+            parsed: Any = json.loads(raw) if raw.strip() else None
+        except ValueError:
+            parsed = raw
+        return Response(status, parsed)
 
     def set_secret(self, name: str, value: str, repo: Optional[str] = None, org: Optional[str] = None,
                    visibility: Optional[str] = None, repos: Optional[List[str]] = None) -> None:

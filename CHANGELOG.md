@@ -15,11 +15,14 @@
 - `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
 - `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
 - The Running the Bootstrap section of `drafting-table-bootstrap.md`.
+- `framework/tools/bootstrap_apps.py`: the pieces of the bootstrap's Apps step (#516). Manifests for the dispatch App (Contents: read and write) and the receiver App (Contents and Pull requests: read and write); a local `127.0.0.1` round trip that sends the manifest to GitHub and catches the one-time code; plain-words explanations shown before each GitHub screen; storing each private key straight into Actions secrets; and a check, signed as the App with an RS256 JWT made in Python, that each installation covers only the drafting table with no extra permission.
 
 ### Changed
 
 - `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
 - The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
+- `bootstrap_preflight.py` no longer requires `openssl`: the App token is signed in Python.
+- `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
 
 ### Fixed
 

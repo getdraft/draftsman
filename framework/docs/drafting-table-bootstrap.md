@@ -57,7 +57,7 @@ Each line is one of:
 * `OWNER`: an organization owner or App manager has to act or approve. The note says what to ask for.
 * `BLOCKED`: you cannot continue as this person (not signed in, not an admin of an existing table, a missing tool or token scope).
 
-The command exits 0 when nothing is `OWNER` or `BLOCKED`, and 1 otherwise. It needs `git`, `gh` (signed in with the `repo` and `workflow` scopes, plus `admin:org` for organization secrets) and `openssl` (used later to confirm the Apps' installations).
+The command exits 0 when nothing is `OWNER` or `BLOCKED`, and 1 otherwise. It needs `git` and `gh` (signed in with the `repo` and `workflow` scopes, plus `admin:org` for organization secrets).
 
 ## Running the Bootstrap
 

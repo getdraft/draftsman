@@ -21,6 +21,7 @@ MODULES = [
     "framework/tools/bootstrap_preflight.py",
     "framework/tools/bootstrap_rulesets.py",
     "framework/tools/bootstrap_table.py",
+    "framework/tools/bootstrap_apps.py",
 ]
 
 
