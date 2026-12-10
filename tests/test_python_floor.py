@@ -17,6 +17,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULES = [
     "framework/tools/generate_diagram.py",
     "framework/tools/sync_templates.py",
+    "framework/tools/bootstrap_github.py",
+    "framework/tools/bootstrap_preflight.py",
 ]
 
 

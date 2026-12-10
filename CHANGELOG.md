@@ -10,6 +10,8 @@
 - A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
 - `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
 - `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
+- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
+- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
 
 ### Changed
 

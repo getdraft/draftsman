@@ -81,6 +81,7 @@ the selected framework schemas/configurations, provider packs, and workspace YAM
 | framework/docs/design-principles.md | Design Principles | DRAFT is opinionated. |
 | framework/docs/draft-admins-onboarding.md | Draft Admins Onboarding Guide | As a Draft Admin, you own the DRAFT **platform configuration** and **governance layers** inside the repository. |
 | framework/docs/drafting-sessions.md | DraftingSessions | A DraftingSession is a machine-readable record of partial architecture work. |
+| framework/docs/drafting-table-bootstrap.md | Bootstrapping a Drafting Table | Who can set up an adopting company's drafting table for decentralized SDP sync, the minimum GitHub permissions, and t... |
 | framework/docs/draftsman-ai-configuration.md | Draftsman AI Guidance | DRAFT does not include a built-in AI runtime. |
 | framework/docs/draftsman.md | Draftsman Instructions | The Draftsman is an AI architecture-authoring agent for DRAFT. |
 | framework/docs/engineering-onboarding.md | Engineering Onboarding Guide | As an Engineering representative, you are accountable for the **engineering layer** of the architecture catalog. |
