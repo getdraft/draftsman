@@ -2,51 +2,291 @@
 
 ### Compatibility Impact
 
-- No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
-- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
-- **Minor (contract change, #518).** `product-registration.schema.yaml` gains an optional `status` (`pending`, `active`, `suspended`), and `validate.py` now fails a GitHub ProductRegistration that does not pin `repository.id` and `repository.ownerId` (before, only `receive` warned). `receive` refuses a `pending` or `suspended` registration. A registration without `status` is treated as `active` and warns (deprecated), so existing registrations keep syncing once they are pinned.
+- No schema, validation or catalog-contract change; this is documentation, skill and command-guide work, plus a new `/draft register` guide and a skill and command audit.
 
 ### Added
 
-- A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
-- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
-- `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
-- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
-- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
-- `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
-- `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
-- The Running the Bootstrap section of `drafting-table-bootstrap.md`.
-- `framework/tools/bootstrap_apps.py`: the pieces of the bootstrap's Apps step (#516). Manifests for the dispatch App (Contents: read and write) and the receiver App (Contents and Pull requests: read and write); a local `127.0.0.1` round trip that sends the manifest to GitHub and catches the one-time code; plain-words explanations shown before each GitHub screen; storing each private key straight into Actions secrets; and a check, signed as the App with an RS256 JWT made in Python, that each installation covers only the drafting table with no extra permission.
-- `framework/tools/registration_policy.py`: the ProductRegistration model's defaults in one place (#518): one registration per repository, a product's registrations grouped by a shared `name`, pins required, a missing `status` treated as `active`, new registrations written as `pending`. A drafting table can override the tunables under `productRegistrations` in `.draft/workspace.yaml`.
-- `framework/tools/discover_product.py`: multi-repository discovery for registering a product (#518). It reads each repository's GitHub ids and default branch, scans its files for what the product is made of, proposes one pinned ProductRegistration per repository with a shared `name` and the policy's new status (`pending`), asks only what it cannot infer, writes nothing without `--write`, and with `--open-pr` opens one pull request on a new branch (never force-pushed). Reruns skip repositories that are already registered.
-- `framework/tools/team_ci.py`: the tool behind the team repository CI workflow (#519). `drift` flags a change that touches the product's components without touching `.draft/sdp.yaml` or `.draft/catalog/` (a warning, or a failure in `fail` mode, unless the acknowledge label is set); `preview` applies the commit's YAML to a scratch copy of the drafting table the way `receive` stores a sync (registration and status, ownership, references) and runs the table's full validation; `yaml-pr` opens the YAML pull request for team review after drift reaches the default branch, and adds later drift to it with new commits (never force-pushed), authored as `github-actions[bot]`. Every tunable has a default and can be set in the team repository's `.draft/ci.yaml`.
-- `templates/github/product-repo-draft-ci.yml.tmpl`: the team repository CI workflow (#519). On pull requests it runs the **DRAFT YAML drift** and **DRAFT preview** checks (names configurable with `DRAFT_DRIFT_CHECK_NAME` and `DRAFT_PREVIEW_CHECK_NAME`); on the default branch it syncs changed DRAFT YAML after the preview passes, with the sync workflow's own steps, and opens the YAML pull request for team review when components changed without YAML. `decentralized-sdp-setup.md` gains a Team Repository CI section.
-- The `draftsman-bootstrap` skill (#516): the entry point for setting up or repairing a drafting table. It runs the read-only preflight first and explains every finding, asks only for what it cannot find out, then runs `bootstrap_table.py`, restating each GitHub consent screen in plain words, and reports the self-check.
 - `/draft register` (`framework/draft-actions/register.md`) and `framework/docs/skill-and-command-audit.md` (#521): every `/draft` verb and skill checked against the discovery-first direction and the code, with the decision for each.
 
 ### Changed
 
-- `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
-- The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
-- `bootstrap_preflight.py` no longer requires `openssl`: the App token is signed in Python.
-- `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
-- `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
-- `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
 - The Draftsman works discovery first, interview second (#521): `draftsman-author` scans and searches before it asks, and gains an Onboarding a product section; the onboarding playbook, `engineering-onboarding.md` §4 and the README describe the real flow (`/draft register`, then `/draft guide` in each repository, the team CI workflow copied by the team).
-- `sdp_sync.py` exposes `read_objects(root)`, the public form of its object reader; `discover_product.py` uses it instead of the private `_read_objects` and imports `sdp_sync` at module level (Rev review of #530).
 
 ### Fixed
 
-- `generate_browser.py` (and through it `generate_indexes.py`), `generate_c4.py`, `generate_backstage.py` and `repair_uids.py` skipped `.draft/external_sdps/`, contradicting the Cache Layout section of `decentralized-sdp-setup.md` (#520).
-- The product sync template's example central repository name was a company name; it is now `drafting-table`. `team_ci.py` falls back to the head commit when a push's previous tip no longer exists.
-- New workspaces were missing the drafting table's sync workflows (#516, gap 5b): `draft-table onboard`, which `install-draft-table.sh` runs, now adds `draft-validate.yml`, `draft-sdp-receiver.yml` and `draft-sdp-sync-merge.yml` when they are missing, using the validation workflow name recorded in `.draft/bootstrap.yaml`; existing workflow files are never changed. The installer ends by pointing at the preflight, the bootstrap and the skill.
 - Docs promised more than the code did (#521): `/draft init` (no such verb) no longer appears; nothing claims a command writes `draft-sync.yml`; product repositories are told to validate with `team_ci.py preview` instead of a `validate.py` they do not have; the sync payload includes `.draft/catalog/`; and Discovery Mode no longer claims to import automatically.
 
 ### Migration Notes
 
-- Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
-- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+- No migration is required.
+
+## 1.26.4 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds the `draftsman-bootstrap` skill, and `draft-table onboard` now also adds the three sync workflows to a new workspace when they are missing.
+
+### Added
+
+- The `draftsman-bootstrap` skill (#516): the entry point for setting up or repairing a drafting table. It runs the read-only preflight first and explains every finding, asks only for what it cannot find out, then runs `bootstrap_table.py`, restating each GitHub consent screen in plain words, and reports the self-check.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- New workspaces were missing the drafting table's sync workflows (#516, gap 5b): `draft-table onboard`, which `install-draft-table.sh` runs, now adds `draft-validate.yml`, `draft-sdp-receiver.yml` and `draft-sdp-sync-merge.yml` when they are missing, using the validation workflow name recorded in `.draft/bootstrap.yaml`; existing workflow files are never changed. The installer ends by pointing at the preflight, the bootstrap and the skill.
+
+### Migration Notes
+
+- No migration is required. A workspace that already has the three workflows is left as it is.
+
+## 1.26.3 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a team repository CI workflow template under `templates/github/`, which a product team installs only if it wants the checks.
+
+### Added
+
+- `templates/github/product-repo-draft-ci.yml.tmpl`: the team repository CI workflow (#519). On pull requests it runs the **DRAFT YAML drift** and **DRAFT preview** checks (names configurable with `DRAFT_DRIFT_CHECK_NAME` and `DRAFT_PREVIEW_CHECK_NAME`); on the default branch it syncs changed DRAFT YAML after the preview passes, with the sync workflow's own steps, and opens the YAML pull request for team review when components changed without YAML. `decentralized-sdp-setup.md` gains a Team Repository CI section.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- The product sync template's example central repository name was a company name; it is now `drafting-table`. `team_ci.py` falls back to the head commit when a push's previous tip no longer exists.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.26.2 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds the team CI tool `team_ci.py` under `framework/tools/`, which runs only when a workflow calls it.
+
+### Added
+
+- `framework/tools/team_ci.py`: the tool behind the team repository CI workflow (#519). `drift` flags a change that touches the product's components without touching `.draft/sdp.yaml` or `.draft/catalog/` (a warning, or a failure in `fail` mode, unless the acknowledge label is set); `preview` applies the commit's YAML to a scratch copy of the drafting table the way `receive` stores a sync (registration and status, ownership, references) and runs the table's full validation; `yaml-pr` opens the YAML pull request for team review after drift reaches the default branch, and adds later drift to it with new commits (never force-pushed), authored as `github-actions[bot]`. Every tunable has a default and can be set in the team repository's `.draft/ci.yaml`.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.26.1 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a multi-repository discovery tool under `framework/tools/` that proposes registrations, and `sdp_sync.py` exposes its object reader as a public function.
+
+### Added
+
+- `framework/tools/discover_product.py`: multi-repository discovery for registering a product (#518). It reads each repository's GitHub ids and default branch, scans its files for what the product is made of, proposes one pinned ProductRegistration per repository with a shared `name` and the policy's new status (`pending`), asks only what it cannot infer, writes nothing without `--write`, and with `--open-pr` opens one pull request on a new branch (never force-pushed). Reruns skip repositories that are already registered.
+
+### Changed
+
+- `sdp_sync.py` exposes `read_objects(root)`, the public form of its object reader; `discover_product.py` uses it instead of the private `_read_objects` and imports `sdp_sync` at module level (Rev review of #530).
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.26.0 - 2026-12-10
+
+### Compatibility Impact
+
+- **Minor (contract change, #518).** `product-registration.schema.yaml` gains an optional `status` (`pending`, `active`, `suspended`), and `validate.py` now fails a GitHub ProductRegistration that does not pin `repository.id` and `repository.ownerId` (before, only `receive` warned). `receive` refuses a `pending` or `suspended` registration. A registration without `status` is treated as `active` and warns (deprecated), so existing registrations keep syncing once they are pinned.
+
+### Added
+
+- `framework/tools/registration_policy.py`: the ProductRegistration model's defaults in one place (#518): one registration per repository, a product's registrations grouped by a shared `name`, pins required, a missing `status` treated as `active`, new registrations written as `pending`. A drafting table can override the tunables under `productRegistrations` in `.draft/workspace.yaml`.
+
+### Changed
+
+- `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
 - Before upgrading, pin every GitHub ProductRegistration: add `repository.id` (`gh api repos/OWNER/NAME --jq .id`) and `repository.ownerId` (`--jq .owner.id`), and add `status: active` to stop the deprecation warning. A drafting table that cannot pin yet can set `productRegistrations.requirePinnedRepository: false` in `.draft/workspace.yaml` to keep the old warning-only behaviour while it does. No file is rewritten automatically.
+
+## 1.25.11 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; the drafting table bootstrap now runs the Apps step in `bootstrap_table.py`, so a bootstrap on a clean organization reaches a complete table.
+
+### Added
+
+- None.
+
+### Changed
+
+- `bootstrap_table.py` runs the Apps step between the workspace and the settings: on a clean organization the bootstrap now reaches a complete table (both Apps installed on the table only, their secrets set, rulesets A, B and C, a passing self-check) with only the GitHub consent clicks. `drafting-table-bootstrap.md` describes each App screen and the recovery options (#516).
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.10 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds the bootstrap Apps module under `framework/tools/`, and the preflight check no longer needs `openssl`.
+
+### Added
+
+- `framework/tools/bootstrap_apps.py`: the pieces of the bootstrap's Apps step (#516). Manifests for the dispatch App (Contents: read and write) and the receiver App (Contents and Pull requests: read and write); a local `127.0.0.1` round trip that sends the manifest to GitHub and catches the one-time code; plain-words explanations shown before each GitHub screen; storing each private key straight into Actions secrets; and a check, signed as the App with an RS256 JWT made in Python, that each installation covers only the drafting table with no extra permission.
+
+### Changed
+
+- `bootstrap_preflight.py` no longer requires `openssl`: the App token is signed in Python.
+- `bootstrap_github.py` gains `app_api`, which calls GitHub as an App or installation with the token in a request header, never on a command line.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.9 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a bootstrap tool and a validation workflow template under `framework/tools/` and `templates/`, and `sync_templates.py` renders the new template too.
+
+### Added
+
+- `framework/tools/bootstrap_table.py`: the drafting table bootstrap (#516). It runs the preflight, creates the table repository, vendors `.draft/framework` and the workspace layout, writes the validation, receiver and merge workflows, turns on auto-merge and Actions pull request creation, sets `DRAFT_SYNC_AUTO_MERGE=true`, creates rulesets A, B and C (`bootstrap_rulesets.py`), and finishes with a self-check (`--check` runs it alone). Every step changes only what differs, so a rerun is safe; once the rulesets exist, workspace changes go to a pull request instead of the default branch.
+- `templates/github/drafting-table-validate.yml.tmpl`: the drafting table's validation workflow (job `validate`, ruleset A's required check). `sync_templates.py` now renders it too, so its `name:` always matches the merge workflow's trigger.
+- The Running the Bootstrap section of `drafting-table-bootstrap.md`.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.8 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a bootstrap permissions page and a read-only preflight check under `framework/tools/` that runs only when invoked.
+
+### Added
+
+- `framework/docs/drafting-table-bootstrap.md`: the permission minimums for bootstrapping a drafting table (a repository admin on the table is enough by default; an owner only for organization-owned Apps, organization secrets, an owner-only App install policy, or an Actions policy that blocks pull request creation), with the warning that personal-account Apps leave with that person (#517).
+- `framework/tools/bootstrap_preflight.py`: a read-only check of those minimums for the signed-in `gh` user, reporting each as OK, WARN, CHECK, OWNER or BLOCKED; and `bootstrap_github.py`, the `gh`-backed client the bootstrap tools share, which sends secret values only on standard input (#517).
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.7 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema, validation or catalog-contract change; this adds a decision proposal document only.
+
+### Added
+
+- `framework/docs/proposals/product-registration-model.md`: a decision proposal on one registration per repository versus one multi-repository registration, with a recommended default (one per repository, opened in one pull request) that the #518 build uses until the maintainer decides.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No migration is required.
+
+## 1.25.6 - 2026-12-10
+
+### Compatibility Impact
+
+- The receiver and merge templates now quote `VALIDATE_WORKFLOW` (`"Validate Catalog"`). The value is unchanged, so installed copies keep working as they are.
+
+### Added
+
+- `framework/tools/sync_templates.py` renders the receiver and merge workflows with the drafting table's validation workflow name, writes them idempotently to `.github/workflows/`, and with `--check` reports drift without writing (#519). It runs from the framework repository or a vendored `.draft/framework/` copy.
+
+### Changed
+
+- The merge template's validation workflow name (`workflows: ["Validate Catalog"]`) is no longer a hand edit: `sync_templates.py --validate-workflow` writes one name into the merge trigger, the merge step and the receiver's publish step. `decentralized-sdp-setup.md` gains a Validation workflow name section.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- A drafting table that edited the validation workflow name into its copied workflows by hand can switch to `sync_templates.py --workspace . --validate-workflow "<name>"`; run it with `--check` first to see whether the installed files differ from the current templates.
+
+## 1.25.5 - 2026-12-10
+
+### Compatibility Impact
+
+- No schema or object-contract change. Workspaces with synced products (`.draft/external_sdps/`) now see those products in the browser, the generated indexes and the C4 and Backstage exports, so regenerated output gains those objects. Workspaces without that folder generate the same output as before.
+
+### Added
+
+- A fixture workspace with a synced product snapshot (`tests/fixtures/external_sdps_workspace/`) and tests that every workspace reader loads `.draft/external_sdps/` the way `validate.py` does (#520).
+
+### Changed
+
+- `repair_uids.py` counts UIDs in `.draft/external_sdps/` as used and never selects or rewrites those product-owned files.
+
+### Fixed
+
+- `generate_browser.py` (and through it `generate_indexes.py`), `generate_c4.py`, `generate_backstage.py` and `repair_uids.py` skipped `.draft/external_sdps/`, contradicting the Cache Layout section of `decentralized-sdp-setup.md` (#520).
+
+### Migration Notes
+
+- None. Regenerate the browser and indexes (`generate_browser.py`, `generate_indexes.py`) on a drafting table that already receives syncs to pick up the synced products.
 
 ## 1.25.4 - 2026-12-07
 
