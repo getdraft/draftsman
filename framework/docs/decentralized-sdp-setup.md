@@ -65,6 +65,7 @@ schemaVersion: '1.0'
 uid: 01M7EXMP01-PR01
 type: product_registration
 name: Absence Management
+status: active
 catalogStatus: complete
 owner:
   team: product-absence-time
@@ -85,8 +86,22 @@ sdpManifest:
 
 * `repository.url` decides which repository may sync this product. Any common GitHub form works (`https://…`, `.git`, `git@github.com:…`); names compare case-insensitively. Exactly one registration may name a repository.
 * `repository.defaultBranch` is **required**: only pushes to that branch can sync.
-* `repository.id` is GitHub's permanent numeric repository id (the OIDC `repository_id` claim). It is optional. When it is set, `receive` rejects a token whose `repository_id` is missing or different, so a repository that was deleted and recreated with the same name cannot sync as this product. A renamed repository still syncs: update `repository.url` to the new name and leave `repository.id` as it was. When it is omitted, `receive` still accepts the name match and the accepted result carries a warning asking a Draft Admin to pin it. Write a positive integer or a decimal digit string with no leading zeros. Look it up with `gh api repos/OWNER/NAME --jq .id`. The receiver never writes this field. Copying the id out of a sync warning would trust whoever sent that sync, so look the id up for the repository you mean to register.
-* `repository.ownerId` is GitHub's permanent numeric owner id (the OIDC `repository_owner_id` claim), from `gh api repos/OWNER/NAME --jq .owner.id`. It is optional and is checked only when set. It does not replace `repository.id`: a new repository in the same organization has a new repository id and the same owner id. The example numbers above are placeholders; replace them with the values GitHub returns, or omit both lines.
+* `status` is `pending`, `active` or `suspended`. Only an `active` registration syncs: `receive` refuses a `pending` one (registered, not yet approved) and a `suspended` one, and tells the product run why. The Draftsman skill writes `status: pending` for a new registration; the Draft Admin who approves it sets `active`, in the same pull request or right after. A registration without `status` is treated as `active` and warns that the missing field is deprecated. Set `status` per file, so one repository of a product can be suspended without touching its siblings.
+* `repository.id` is GitHub's permanent numeric repository id (the OIDC `repository_id` claim). It is **required** for a GitHub registration: validation fails without it (#518). `receive` rejects a token whose `repository_id` is missing or different, so a repository that was deleted and recreated with the same name cannot sync as this product. A renamed repository still syncs: update `repository.url` to the new name and leave `repository.id` as it was. A registration that was merged before this rule and still omits it keeps matching by name in `receive`, with a warning, but the drafting table's validation fails until it is pinned. Write a positive integer or a decimal digit string with no leading zeros. Look it up with `gh api repos/OWNER/NAME --jq .id`. The receiver never writes this field. Copying the id out of a sync warning would trust whoever sent that sync, so look the id up for the repository you mean to register.
+* `repository.ownerId` is GitHub's permanent numeric owner id (the OIDC `repository_owner_id` claim), from `gh api repos/OWNER/NAME --jq .owner.id`. It is required alongside `repository.id`. It does not replace `repository.id`: a new repository in the same organization has a new repository id and the same owner id. The example numbers above are placeholders; replace them with the values GitHub returns.
+
+**A product in several repositories** gets one registration per repository, all opened in one pull request and all with the same `name`, `owner` and `businessContext` (see [product-registration-model.md](proposals/product-registration-model.md)). The repository holding the product's `.draft/sdp.yaml` is the primary and its file is `product-reg-<product>.yaml`; each other repository's file is `product-reg-<product>-<repository>.yaml`.
+
+**Registration policy.** The defaults above can be changed per drafting table in `.draft/workspace.yaml`:
+
+```yaml
+productRegistrations:
+  requirePinnedRepository: true   # false: an unpinned GitHub registration only warns
+  missingStatus: active           # what a registration without status is treated as
+  newStatus: pending              # what the skill and discovery write for a new registration
+```
+
+`framework/tools/registration_policy.py` holds the same defaults and the status list.
 
 ### 4. Product repository
 
@@ -274,7 +289,10 @@ Deleting `.draft/sdp.yaml` from the product repository sends a `delete`. The rec
 | `the OIDC token's repository_id is …, not … pinned` | The sending repository is not the pinned GitHub repository. A recreated repository cannot sync as this product. After a rename, update `repository.url` and keep `repository.id`. |
 | `the OIDC token's repository_owner_id is …, not … pinned` | `repository.ownerId` does not match the token. Update it when the repository's owner changed, and keep `repository.id`. |
 | `repository.id … is not a GitHub id` / `repository.ownerId … is not a GitHub id` | Set the field to the positive integer from `gh api`, or remove it. |
-| `repository.id is not pinned` | Warning only; the sync was accepted. Pin `repository.id` and `repository.ownerId` on the registration. |
+| `repository.id is not pinned` | Warning only; the sync was accepted. Pin `repository.id` and `repository.ownerId` on the registration; validation fails until you do. |
+| `ProductRegistration … is pending` | The registration is not approved to sync yet. A Draft Admin sets `status: active`, then rerun the product's sync. |
+| `ProductRegistration … is suspended` | Syncs from this repository are switched off. A Draft Admin sets `status: active` to resume. |
+| `… has no status; it is treated as 'active'` | Warning only. Add `status: active` to the registration. |
 | `the payload carries no OIDC token` / `old sdp_content format` | Update the product's sync workflow from the current template. |
 | `the OIDC token is for audience …, not this central workspace` | `DRAFT_CENTRAL_REPO_NAME` names a different central repository. |
 | `the OIDC token has expired` | The receiver was queued too long; re-run the product's sync workflow. |
@@ -295,7 +313,7 @@ Deleting `.draft/sdp.yaml` from the product repository sends a `delete`. The rec
 
 The original templates sent only `.draft/sdp.yaml` as a JSON string, wrote it to a flat file `.draft/external_sdps/<owner>_<name>.yaml`, and committed straight to the central default branch. To upgrade:
 
-1. **Register every syncing product** with `repository.url` and `repository.defaultBranch` (above). Unregistered products are rejected. Set `repository.id` and `repository.ownerId` from `gh api repos/OWNER/NAME` when you can. Until `repository.id` is set, syncs are accepted with a warning and still match by name.
+1. **Register every syncing product** with `repository.url` and `repository.defaultBranch` (above). Unregistered products are rejected. Set `repository.id` and `repository.ownerId` from `gh api repos/OWNER/NAME`; validation fails without them. Set `status: active` when the product may sync.
 2. **Check content ownership.** Products must not sync copies of objects the central catalog already holds; reference them instead. Every UID a product's files mention must resolve.
 3. **Update the central receiver first** from the current template, and enable the pull-request setting. From then on, products on the old template are rejected with a request to update.
 4. **Update each product repository's workflow** from the current template. No new secrets are needed.

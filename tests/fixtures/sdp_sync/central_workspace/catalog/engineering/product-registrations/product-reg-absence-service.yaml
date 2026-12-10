@@ -2,6 +2,7 @@ schemaVersion: '1.0'
 uid: 01M7SYNC03-PR01
 type: product_registration
 name: Absence Service
+status: active
 catalogStatus: complete
 owner:
   team: absence
@@ -10,6 +11,8 @@ repository:
   provider: github
   url: https://github.com/example-org/absence-service
   defaultBranch: main
+  id: 424242
+  ownerId: 1001
 sdpManifest:
   mode: git
   path: .draft/sdp.yaml

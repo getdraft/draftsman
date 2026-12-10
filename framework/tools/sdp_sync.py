@@ -54,6 +54,7 @@ from typing import Any
 
 import yaml
 
+import registration_policy
 from uid_utils import UID_PATTERN_TEXT
 
 PAYLOAD_FORMAT = "draft-sdp-sync/1"
@@ -462,6 +463,23 @@ def check_repository_pin(claims: Mapping[str, Any], payload: Mapping[str, Any], 
     return warnings
 
 
+def check_registration_status(workspace: Path, registration: Mapping[str, Any]) -> list[str]:
+    """Only an active registration syncs (#518). A missing status is the workspace policy's missingStatus."""
+    policy, _ = registration_policy.load_policy(workspace)
+    status, deprecation = registration_policy.effective_status(registration, policy)
+    if status in registration_policy.SYNCING_STATUSES:
+        return [deprecation] if deprecation else []
+    uid = registration.get("uid")
+    if status == "pending":
+        raise SyncError(f"ProductRegistration {uid} is pending: it is registered but not yet approved to sync. "
+                        "A Draft Admin sets `status: active` on it in the drafting table, then this sync can be rerun")
+    if status == "suspended":
+        raise SyncError(f"ProductRegistration {uid} is suspended, so syncs from this repository are refused. "
+                        "A Draft Admin sets `status: active` on it to resume")
+    raise SyncError(f"ProductRegistration {uid} has status {status!r}; a Draft Admin sets it to one of "
+                    f"{', '.join(registration_policy.STATUSES)}")
+
+
 def check_identity(claims: Mapping[str, Any], payload: Mapping[str, Any], registration: Mapping[str, Any]) -> None:
     """The token must come from the registered repository's default branch, for this very commit and ref."""
     repository = str(payload["repository"]).lower()
@@ -649,6 +667,7 @@ def receive(workspace: Path, payload: dict[str, Any], *, central_repository: str
         # constraint on that verified sender, so the product run is told the reason.
         verified = True
         identity_warnings = check_repository_pin(claims, payload, registration)
+        identity_warnings += check_registration_status(workspace, registration)
         targets: dict[PurePosixPath, str] = {}
         objects: dict[str, dict[str, Any]] = {}
         for source_path, text in sorted(payload["files"].items()):

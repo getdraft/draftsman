@@ -20,6 +20,7 @@ if str(TOOLS_ROOT) not in sys.path:
 from uid_utils import UID_PATTERN_TEXT, generate_uid
 from protocol_families import family
 from exposure import EDGE_SLOTS as EXPOSURE_EDGE_SLOTS
+import registration_policy
 
 
 FRAMEWORK_ROOT = Path(__file__).resolve().parent.parent
@@ -3913,14 +3914,44 @@ def _parse_github_id(value: Any) -> int | None:
     return None
 
 
+def validate_registration_pinning_and_status(
+    obj: dict[str, Any],
+    path: Path,
+    policy: registration_policy.Policy,
+    failures: list[str],
+    warnings: list[str],
+) -> None:
+    """#518: a GitHub registration pins repository.id and ownerId; status is pending, active or suspended."""
+    missing = registration_policy.unpinned_fields(obj)
+    if missing:
+        repo = obj.get("repository") or {}
+        name = str(repo.get("url") or "OWNER/NAME").rstrip("/").removesuffix(".git")
+        name = "/".join(name.split("/")[-2:]) if "/" in name else "OWNER/NAME"
+        message = (
+            f"{path}: ProductRegistration does not pin repository.{' or repository.'.join(missing)}; "
+            f"{registration_policy.pin_hint(name)} so a deleted and recreated repository cannot sync as this product"
+        )
+        if policy.require_pinned_repository:
+            failures.append(message)
+        else:
+            warnings.append(message + f" (allowed because {registration_policy.CONFIG_KEY}.requirePinnedRepository is false)")
+    status, deprecation = registration_policy.effective_status(obj, policy)
+    if deprecation:
+        warnings.append(f"{path}: {deprecation}")
+    elif status not in registration_policy.STATUSES:
+        failures.append(f"{path}: Set status to one of {', '.join(registration_policy.STATUSES)}; got {status!r}")
+
+
 def validate_product_registration(
     obj: dict[str, Any],
     path: Path,
     business_taxonomy: dict[str, Any],
     failures: list[str],
     warnings: list[str],
+    policy: registration_policy.Policy = registration_policy.DEFAULT_POLICY,
 ) -> None:
     validate_software_deployment_business_context(obj, path, business_taxonomy, failures)
+    validate_registration_pinning_and_status(obj, path, policy, failures, warnings)
     repo = obj.get("repository")
     if not isinstance(repo, dict) or not is_non_empty(repo.get("url")):
         failures.append(f"{path}: ProductRegistration must declare repository.url")
@@ -5501,6 +5532,8 @@ def main(argv: list[str] | None = None) -> int:
     business_taxonomy = load_workspace_business_taxonomy(workspace_root, failures)
     workspace_vocabulary = load_workspace_vocabulary(workspace_root, failures, warnings)
     workspace_decision_record_approval = load_workspace_decision_record_approval_policy(workspace_root, failures)
+    registration_rules, registration_rule_errors = registration_policy.load_policy(workspace_root)
+    failures.extend(f"{workspace_root / '.draft' / 'workspace.yaml'}: {item}" for item in registration_rule_errors)
 
     for path in files:
         try:
@@ -5690,7 +5723,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             validate_service_group_refs(obj, path, decision_record_ids, catalog_by_id, failures, warnings=warnings)
         elif obj.get("type") == "product_registration":
-            validate_product_registration(obj, path, business_taxonomy, failures, warnings)
+            validate_product_registration(obj, path, business_taxonomy, failures, warnings, registration_rules)
 
     if args.deployment_ready:
         sdp_uid, target_uid = args.deployment_ready

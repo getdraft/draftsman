@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- **Minor (contract change, #518).** `product-registration.schema.yaml` gains an optional `status` (`pending`, `active`, `suspended`), and `validate.py` now fails a GitHub ProductRegistration that does not pin `repository.id` and `repository.ownerId` (before, only `receive` warned). `receive` refuses a `pending` or `suspended` registration. A registration without `status` is treated as `active` and warns (deprecated), so existing registrations keep syncing once they are pinned.
+
+### Added
+
+- `framework/tools/registration_policy.py`: the ProductRegistration model's defaults in one place (#518): one registration per repository, a product's registrations grouped by a shared `name`, pins required, a missing `status` treated as `active`, new registrations written as `pending`. A drafting table can override the tunables under `productRegistrations` in `.draft/workspace.yaml`.
+
+### Changed
+
+- `validate.py` reports an unpinned GitHub ProductRegistration as an error, with the `gh api` lookups, and warns on a missing `status`; `sdp_sync.py receive` syncs only an `active` registration and tells the product run why it refused a `pending` or `suspended` one (#518). The registration template writes `status` and both pins; `decentralized-sdp-setup.md` documents status, multi-repository products and the policy section.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- Before upgrading, pin every GitHub ProductRegistration: add `repository.id` (`gh api repos/OWNER/NAME --jq .id`) and `repository.ownerId` (`--jq .owner.id`), and add `status: active` to stop the deprecation warning. A drafting table that cannot pin yet can set `productRegistrations.requirePinnedRepository: false` in `.draft/workspace.yaml` to keep the old warning-only behaviour while it does. No file is rewritten automatically.
+
 ## 1.25.11 - 2026-12-10
 
 ### Compatibility Impact
