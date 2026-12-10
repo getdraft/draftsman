@@ -226,7 +226,7 @@ const CATEGORY_CONFIG = [
 let activeCategory = 'architecture';
 let activeFilter = 'all';
 let currentDetailId = null;
-let currentMode = 'executive';
+let currentMode = 'home';
 let acceptableUseDomainId = null;
 let acceptableUseCapabilityId = null;
 let currentSubViewId = null;
@@ -382,10 +382,13 @@ function formatListFilterLabel(filterId) {
   return filter?.label || 'All';
 }
 
+function syncHashForHomeView() {
+  setHashState({ view: 'home' });
+}
+
+// Kept for older callers: Overview is now Home.
 function syncHashForExecutiveView() {
-  setHashState({
-    view: 'executive'
-  });
+  syncHashForHomeView();
 }
 
 function syncHashForListView() {
@@ -457,21 +460,61 @@ function syncHashForTeamTypeView(teamId, objectType) {
   setHashState({ view: 'team-type', id: teamId, objectType });
 }
 
+// Kept for older callers: the Business Pillar tile page is now Home.
 function syncHashForSdpsByPillarView() {
-  setHashState({ view: 'sdps-by-pillar' });
+  syncHashForHomeView();
 }
 
 function syncHashForPillarSdpsView(pillarId) {
   setHashState({ view: 'pillar-sdps', id: pillarId });
 }
 
+// Old entry points resolve to the current information architecture. GitHub
+// Pages cannot send HTTP redirects, so the aliases live here and the address
+// bar is settled with replaceState (no extra history entry, no reload).
+const ROUTE_VIEW_ALIASES = {
+  executive: 'home',
+  'sdps-by-pillar': 'home',
+};
+
+function resolveRouteAlias(params) {
+  const resolved = new URLSearchParams(params.toString());
+  const view = resolved.get('view');
+  if (!view) {
+    // A bare index.html is Home. category / filter / q without a view is an
+    // older object-list link and still opens the list.
+    if (!resolved.get('category') && !resolved.get('filter') && !resolved.get('q')) {
+      resolved.set('view', 'home');
+    }
+    return resolved;
+  }
+  if (Object.prototype.hasOwnProperty.call(ROUTE_VIEW_ALIASES, view)) {
+    resolved.set('view', ROUTE_VIEW_ALIASES[view]);
+  }
+  return resolved;
+}
+
+function settleHash(params) {
+  const nextHash = `#${params.toString()}`;
+  if (window.location.hash === nextHash) return;
+  if (window.history && typeof window.history.replaceState === 'function') {
+    window.history.replaceState(null, '', nextHash);
+  } else {
+    window.location.hash = nextHash;
+  }
+}
+
 function applyRouteFromHash() {
   if (suppressHashSync) return;
-  const params = currentHashState();
+  const requested = currentHashState();
+  const params = resolveRouteAlias(requested);
+  if (params.toString() !== requested.toString()) {
+    settleHash(params);
+  }
   const view = params.get('view');
-  if (view === 'executive' || (!view && !params.get('category') && !params.get('filter') && !params.get('q'))) {
+  if (view === 'home') {
     currentDetailId = null;
-    renderExecutiveView();
+    renderHomeView();
     return;
   }
   if (view === 'detail') {
@@ -558,17 +601,13 @@ function applyRouteFromHash() {
     renderTeamsView();
     return;
   }
-  if (view === 'sdps-by-pillar') {
-    renderSdpsByPillarView();
-    return;
-  }
   if (view === 'pillar-sdps') {
     const pillarId = params.get('id');
     if (pillarId) {
       renderPillarSdpsView(pillarId);
       return;
     }
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
   const category = params.get('category');
@@ -3132,44 +3171,154 @@ function renderTeamTypeObjectsView(teamId, objectType) {
   attachObjectLinkHandlers(pageRoot);
 }
 
-// ── SDP by Business Pillar — top-level pillar tiles ─────────────────
-function renderSdpsByPillarView() {
-  currentMode = 'sdps-by-pillar';
+// ── Tile icons ──────────────────────────────────────────────────────
+// Deterministic fallback for anything without artwork: initials from the name
+// on a colour derived from the identifier, so it is stable across rebuilds.
+// Nothing here knows a particular catalog's names.
+const MONOGRAM_SKIP_WORDS = new Set(['and', 'of', 'the', 'for', 'to', 'a', 'an']);
+
+function monogramText(name) {
+  const words = String(name || '').trim().split(/[\s/_,.-]+/).filter(Boolean);
+  const hasAmpersand = words.includes('&') || /\S&\S/.test(String(name || ''));
+  const parts = [];
+  words.forEach(word => {
+    const clean = word.replace(/[^0-9A-Za-z\u00C0-\uFFFF]/g, '');
+    if (!clean || MONOGRAM_SKIP_WORDS.has(clean.toLowerCase())) return;
+    // Keep a short all-caps word whole (an acronym such as "AI" or "HR").
+    parts.push(/^[A-Z0-9]{2,3}$/.test(clean) ? clean : clean.charAt(0).toUpperCase());
+  });
+  if (!parts.length) return '?';
+  if (parts.length === 2 && hasAmpersand && parts.every(part => part.length === 1)) {
+    return `${parts[0]}&${parts[1]}`;
+  }
+  return parts.join('').slice(0, 4);
+}
+
+function stableHue(key) {
+  // FNV-1a over the identifier; the hue is the only thing derived from it.
+  let hash = 0x811c9dc5;
+  const text = String(key || '');
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 360;
+}
+
+function monogramMarkup(name, key) {
+  const hue = stableHue(key || name);
+  return `<span class="tile-monogram" aria-hidden="true" style="background:hsl(${hue} 42% 36%)">${escapeHtml(monogramText(name))}</span>`;
+}
+
+// ── Home — Business Pillar tiles ────────────────────────────────────
+// Every pillar the workspace declares (even one with no patterns yet), then any
+// other grouping a pattern resolves to (an ownerNode or an undeclared pillar
+// id), then Unassigned only when a pattern has no pillar at all.
+function homePillarGroups(sdps) {
+  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
+  const byId = new Map(groups.map(group => [group.pillar.id, group]));
+  const declared = (businessTaxonomy.pillars || []).map(entry => {
+    const id = String(entry.id);
+    const existing = byId.get(id);
+    byId.delete(id);
+    return {
+      pillar: {
+        id,
+        name: entry.name || existing?.pillar.name || formatTitleCase(id.replace(/^business-pillar\./, '').replace(/-/g, ' ')),
+        owner: entry.owner || existing?.pillar.owner || null,
+        description: typeof entry.description === 'string' ? entry.description : '',
+        icon: typeof entry.icon === 'string' ? entry.icon : ''
+      },
+      objects: existing ? existing.objects : []
+    };
+  });
+  const others = Array.from(byId.values())
+    .sort((a, b) => Number(a.pillar.id === 'unassigned') - Number(b.pillar.id === 'unassigned'));
+  return [...declared, ...others];
+}
+
+function pillarTileMarkup({ pillar, objects }) {
+  const count = objects.length;
+  const countLabel = `${count} pattern${count === 1 ? '' : 's'}`;
+  const name = pillar.name || pillar.id;
+  return `
+    <button type="button" class="home-tile sdp-pillar-tile"
+            data-executive-target="pillar-sdps:${escapeHtml(pillar.id)}"
+            aria-label="${escapeHtml(`${name}: ${countLabel}`)}">
+      <span class="home-tile-icon">${monogramMarkup(name, pillar.id)}</span>
+      <span class="home-tile-title">${escapeHtml(name)}</span>
+      <span class="home-tile-count">${escapeHtml(countLabel)}</span>
+      ${pillar.description ? `<span class="home-tile-desc">${escapeHtml(pillar.description)}</span>` : ''}
+    </button>
+  `;
+}
+
+function homeAlertBannerMarkup() {
+  const _openRisks = (browserData.objects || []).filter(o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'));
+  const _retiredInUse = (browserData.objects || []).filter(o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0);
+  const _stubs = (browserData.objects || []).filter(o => o.catalogStatus === 'stub');
+  const _alerts = [];
+  if (_openRisks.length) _alerts.push({ severity: 'critical', label: `${_openRisks.length} open risk${_openRisks.length === 1 ? '' : 's'}`, detail: 'Decision records with open or accepted-but-unmitigated risk', target: 'risks' });
+  if (_retiredInUse.length) _alerts.push({ severity: 'warning', label: `${_retiredInUse.length} retired component${_retiredInUse.length === 1 ? '' : 's'} still referenced`, detail: 'Lifecycle = retired but inbound references exist', target: 'retired' });
+  if (_stubs.length) _alerts.push({ severity: 'info', label: `${_stubs.length} stub${_stubs.length === 1 ? '' : 's'} awaiting authoring`, detail: 'Catalog status = stub', target: 'drafting-table' });
+  const _alertSeverity = sev => ({ critical: '#b93a3a', warning: '#c47a14', info: '#2a6fdb' }[sev] || '#7a6e60');
+  return _alerts.length ? `
+    <section class="dashboard-alerts" aria-label="Catalog posture alerts">
+      ${_alerts.map(a => `
+        <button class="alert-card alert-${a.severity}" data-executive-target="${escapeHtml(a.target)}" style="border-left:4px solid ${_alertSeverity(a.severity)};">
+          <span class="alert-sev" style="color:${_alertSeverity(a.severity)};">${a.severity.toUpperCase()}</span>
+          <span class="alert-label">${escapeHtml(a.label)}</span>
+          <span class="alert-detail">${escapeHtml(a.detail)}</span>
+        </button>
+      `).join('')}
+    </section>
+  ` : '';
+}
+
+function renderHomeView() {
+  currentMode = 'home';
   currentDetailId = null;
+  currentSubViewId = null;
   destroyDetailCy();
   destroySdpGraphCy();
   destroyImpactCy();
-  syncHashForSdpsByPillarView();
-  renderSidebarContent('');
+  syncHashForHomeView();
+  const stats = executiveStats();
+  renderSidebarContent(executiveSidebarMarkup(stats));
 
   const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
-
-  const pillarTiles = groups.map(({ pillar, objects }) => {
-    const count = objects.length;
-    return `
-      <div class="home-tile sdp-pillar-tile" role="button" tabindex="0"
-           data-executive-target="pillar-sdps:${escapeHtml(pillar.id)}">
-        <span class="home-tile-icon">🏛</span>
-        <span class="home-tile-title">${escapeHtml(pillar.name || pillar.id)}</span>
-        <span class="home-tile-count">${count} pattern${count === 1 ? '' : 's'}</span>
-      </div>
-    `;
-  }).join('');
+  const groups = homePillarGroups(sdps);
+  const tiles = groups.map(pillarTileMarkup).join('');
 
   pageRoot.innerHTML = `
     <div class="view-shell">
       ${topNavMarkup()}
-      ${subviewHeaderMarkup('Home', 'home', 'Software Deployment Patterns', `Browse by Business Pillar · ${sdps.length} pattern${sdps.length === 1 ? '' : 's'}`)}
-      <div class="home-tiles sdp-pillar-grid">
-        ${pillarTiles || '<p class="empty-state">No software deployment patterns found.</p>'}
+      ${homeAlertBannerMarkup()}
+      <div class="home-header">
+        <img class="home-header-logo" src="${escapeHtml(browserData.logoDataUri || 'draft-logo.png')}" alt="${escapeHtml(browserData.catalogName || 'DRAFT')}">
+        <h1>Welcome to ${escapeHtml(browserData.catalogName || 'DRAFT')} Drafting Table</h1>
       </div>
+      <section class="home-pillars" aria-labelledby="home-pillars-title">
+        <div class="content-row-header">
+          <h2 class="content-row-title" id="home-pillars-title">Business Pillars</h2>
+          <span class="content-row-count">${sdps.length} pattern${sdps.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="home-tiles sdp-pillar-grid">
+          ${tiles || '<p class="empty-state">No business pillars are declared in .draft/workspace.yaml and there are no Software Deployment Patterns yet.</p>'}
+        </div>
+      </section>
     </div>
   `;
 
   attachExecutiveHandlers();
   attachTopNavHandlers();
   attachSidebarHandlers();
+  attachObjectLinkHandlers(pageRoot);
+}
+
+// Kept for older callers: the pillar tile page is Home now.
+function renderSdpsByPillarView() {
+  renderHomeView();
 }
 
 // ── SDP tiles for a single pillar, grouped by lifecycle ─────────────
@@ -3239,10 +3388,10 @@ function renderPillarSdpsView(pillarId) {
   renderSidebarContent('');
 
   const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
+  const groups = homePillarGroups(sdps);
   const group = groups.find(g => g.pillar.id === pillarId);
   if (!group) {
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
 
@@ -3252,7 +3401,7 @@ function renderPillarSdpsView(pillarId) {
   pageRoot.innerHTML = `
     <div class="view-shell">
       ${topNavMarkup()}
-      ${subviewHeaderMarkup('Deployment Patterns', 'sdps-by-pillar', escapeHtml(pillar.name || pillar.id), `${objects.length} pattern${objects.length === 1 ? '' : 's'}`)}
+      ${subviewHeaderMarkup('Home', 'home', pillar.name || pillar.id, `${objects.length} pattern${objects.length === 1 ? '' : 's'}`)}
       <div class="sdp-lifecycle-sections">
         ${sections || '<p class="empty-state">No patterns in this pillar.</p>'}
       </div>
@@ -3265,112 +3414,10 @@ function renderPillarSdpsView(pillarId) {
   attachObjectLinkHandlers(pageRoot);
 }
 
+// Kept for older callers: Overview is Home now. The Drafting Table and
+// Draftsman's Office tiles moved to the command palette.
 function renderExecutiveView() {
-  currentMode = 'executive';
-  currentDetailId = null;
-  currentSubViewId = null;
-  destroyDetailCy();
-  destroySdpGraphCy();
-  destroyImpactCy();
-  syncHashForExecutiveView();
-  const stats = executiveStats();
-  renderSidebarContent(executiveSidebarMarkup(stats));
-
-  // Alert banners
-  const _openRisks = (browserData.objects || []).filter(o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'));
-  const _retiredInUse = (browserData.objects || []).filter(o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0);
-  const _stubs = (browserData.objects || []).filter(o => o.catalogStatus === 'stub');
-  const _alerts = [];
-  if (_openRisks.length) _alerts.push({ severity: 'critical', label: `${_openRisks.length} open risk${_openRisks.length === 1 ? '' : 's'}`, detail: 'Decision records with open or accepted-but-unmitigated risk', target: 'risks' });
-  if (_retiredInUse.length) _alerts.push({ severity: 'warning', label: `${_retiredInUse.length} retired component${_retiredInUse.length === 1 ? '' : 's'} still referenced`, detail: 'Lifecycle = retired but inbound references exist', target: 'retired' });
-  if (_stubs.length) _alerts.push({ severity: 'info', label: `${_stubs.length} stub${_stubs.length === 1 ? '' : 's'} awaiting authoring`, detail: 'Catalog status = stub', target: 'drafting-table' });
-  const _alertSeverity = sev => ({ critical: '#b93a3a', warning: '#c47a14', info: '#2a6fdb' }[sev] || '#7a6e60');
-  const _alertBanner = _alerts.length ? `
-    <section class="dashboard-alerts" aria-label="Catalog posture alerts">
-      ${_alerts.map(a => `
-        <button class="alert-card alert-${a.severity}" data-executive-target="${escapeHtml(a.target)}" style="border-left:4px solid ${_alertSeverity(a.severity)};">
-          <span class="alert-sev" style="color:${_alertSeverity(a.severity)};">${a.severity.toUpperCase()}</span>
-          <span class="alert-label">${escapeHtml(a.label)}</span>
-          <span class="alert-detail">${escapeHtml(a.detail)}</span>
-        </button>
-      `).join('')}
-    </section>
-  ` : '';
-
-  // Tile data
-  const vocab = browserData.vocabulary || {};
-  const vocabCount = Object.keys(vocab).length;
-  const pillarCount = (browserData.businessTaxonomy?.pillars || []).length;
-  const rgGroups = browserData.requirements?.groups || [];
-  const companyRgGroups = rgGroups.filter(g => !isBuiltInGroup(g) && !isThirdPartyGroup(g));
-  const thirdPartyRgGroups = rgGroups.filter(g => isThirdPartyGroup(g));
-  const builtInRgGroups = rgGroups.filter(g => isBuiltInGroup(g));
-  const allNonDraftGroups = [...companyRgGroups, ...thirdPartyRgGroups];
-  const activeRgCount = allNonDraftGroups.filter(g => g.active || g.activation === 'always').length;
-  const activeBuiltInCount = builtInRgGroups.filter(g => g.active || g.activation === 'always').length;
-  const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const targetSet = new Set();
-  sdps.forEach(sdp => (sdp.serviceGroups || []).forEach(sg => { if (sg.deploymentTarget) targetSet.add(sg.deploymentTarget); }));
-  const teamSet = new Set();
-  const TEAM_TYPES_EXEC = new Set(['software_deployment_pattern','reference_architecture','runtime_service','data_store_service','network_service','product_component','data_component','product_component','host']);
-  (browserData.objects || []).filter(o => TEAM_TYPES_EXEC.has(o.type)).forEach(obj => {
-    const t = obj.owner?.team || obj.definitionOwner?.team;
-    if (t) teamSet.add(t);
-  });
-  const techCount = (browserData.objects || []).filter(o => o.type === 'technology_component').length;
-
-  const makeTile = (icon, title, desc, count, target) => `
-    <button class="home-tile" data-executive-target="${escapeHtml(target)}">
-      <span class="home-tile-icon">${icon}</span>
-      <div class="home-tile-body">
-        <div class="home-tile-title">
-          ${escapeHtml(title)}
-          ${count !== null ? `<span class="home-tile-count">${formatNumber(count)}</span>` : ''}
-        </div>
-        <p class="home-tile-desc">${escapeHtml(desc)}</p>
-      </div>
-    </button>
-  `;
-
-  const draftingTiles = [
-    makeTile('🗺', 'Software Deployment Patterns', 'Architecture patterns showing how software is deployed across targets', sdps.length, 'deployments'),
-    makeTile('🔬', 'Technology Lifecycle', 'Browse technology components by domain, capability, and lifecycle status', techCount, 'technologies'),
-    makeTile('📍', 'Deployment Targets', 'See deployment patterns grouped by their execution boundaries', targetSet.size, 'deployment-targets'),
-    makeTile('👥', 'Teams', 'View catalog objects grouped by owning team', teamSet.size, 'teams'),
-  ];
-
-  const configTiles = [
-    makeTile('✅', 'Requirement Groups', `${activeRgCount} of ${allNonDraftGroups.length} active${thirdPartyRgGroups.length ? ` · ${thirdPartyRgGroups.length} compliance pack${thirdPartyRgGroups.length === 1 ? '' : 's'}` : ''}`, allNonDraftGroups.length, 'requirement-groups'),
-    makeTile('📋', 'Vocabulary Lists', 'Governed choices for deployment targets, protocols, zones, and more', vocabCount, 'vocabularies'),
-    makeTile('🏛', 'Business Taxonomy', 'Business pillars and strategy domains', pillarCount, 'taxonomies'),
-    makeTile('🔧', 'Built-In DRAFT Configurations', `Framework-provided checklists and operational conformance checks · ${activeBuiltInCount} active`, builtInRgGroups.length, 'built-in-configs'),
-  ];
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      ${_alertBanner}
-      <div class="home-header">
-        <img class="home-header-logo" src="${escapeHtml(browserData.logoDataUri || 'draft-logo.png')}" alt="${escapeHtml(browserData.catalogName || 'DRAFT')}">
-        <h1>Welcome to ${escapeHtml(browserData.catalogName || 'DRAFT')} Drafting Table</h1>
-      </div>
-      <div class="home-columns">
-        <section>
-          <p class="home-column-label">Drafting Table</p>
-          <div class="home-tiles">${draftingTiles.join('')}</div>
-        </section>
-        <section>
-          <p class="home-column-label">Draftsman's Office</p>
-          <div class="home-tiles">${configTiles.join('')}</div>
-        </section>
-      </div>
-    </div>
-  `;
-
-  attachExecutiveHandlers();
-  attachTopNavHandlers();
-  attachSidebarHandlers();
-  attachObjectLinkHandlers(pageRoot);
+  renderHomeView();
 }
 
 const OBJECT_TYPE_GUIDE = {
@@ -3619,8 +3666,8 @@ function navigateExecutiveTarget(target) {
     renderListView();
     return;
   }
-  if (target === 'home') {
-    renderExecutiveView();
+  if (target === 'home' || target === 'executive') {
+    renderHomeView();
     return;
   }
   if (target === 'requirement-groups') {
@@ -3668,7 +3715,7 @@ function navigateExecutiveTarget(target) {
     return;
   }
   if (target === 'deployments' || target === 'sdps-by-pillar') {
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
   if (target.startsWith('pillar-sdps:')) {
@@ -3696,14 +3743,29 @@ function attachExecutiveHandlers() {
   pageRoot.querySelectorAll('[data-executive-target]').forEach(item => {
     item.addEventListener('click', () => {
       navigateExecutiveTarget(item.dataset.executiveTarget);
+      focusMainHeading();
     });
-    item.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        navigateExecutiveTarget(item.dataset.executiveTarget);
-      }
-    });
+    // Buttons already activate on Enter and Space; anything else that carries a
+    // target (role="button") needs the same keys.
+    if (item.tagName !== 'BUTTON') {
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          navigateExecutiveTarget(item.dataset.executiveTarget);
+          focusMainHeading();
+        }
+      });
+    }
   });
+}
+
+// After a view change, move focus to the new page's main heading so keyboard
+// and screen-reader users land on the content.
+function focusMainHeading() {
+  const heading = pageRoot && pageRoot.querySelector('h1, h2');
+  if (!heading) return;
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  heading.focus({ preventScroll: true });
 }
 
 function acceptableUseDomainModels() {
@@ -6618,49 +6680,88 @@ function renderInternalDiagram(object) {
 }
 
 // ── Sidebar navigation ──────────────────────────────────────────────────
+// The left nav is exactly these three entries, on every catalog page including
+// the User Manual. Links are relative so project Pages (org.github.io/repo/)
+// and custom domains both work; inside the app the first two are handled
+// without a reload.
 const SIDEBAR_NAV_ITEMS = [
-  { id: 'executive',      label: 'Overview',        icon: '⊞' },
-  { id: 'list',           label: 'Drafting Table',  icon: '▤' },
-  { section: true,        label: 'Tools' },
-  { id: 'acceptable-use', label: 'Acceptable Use',  icon: '✓' },
-  { id: 'topology',       label: 'Topology',        icon: '⇄' },
-  { id: 'diagrams',       label: 'Diagrams',        icon: '◫' },
-  { id: 'object-types',   label: 'Object Types',    icon: '⬡' },
-  { id: 'onboarding',     label: 'Onboarding',      icon: '◉' },
-  { id: 'vocabulary',     label: 'Vocabulary',      icon: '≡', href: 'company-vocabulary.html' },
-  { id: 'manual',         label: 'User Manual',     icon: '?', href: 'user-manual.html' },
+  { id: 'home',                 label: 'Home',                 icon: '⌂', href: 'index.html#view=home' },
+  { id: 'technology-standards', label: 'Technology Standards', icon: '✓', href: 'index.html#view=technology-standards' },
+  { id: 'manual',               label: 'User Manual',          icon: '?', href: 'user-manual.html' },
 ];
 
+// Which left-nav entry a view belongs to. Views not listed here (object
+// detail, topology, palette-only pages) leave no entry active.
+const NAV_SECTION_BY_MODE = {
+  home: 'home',
+  executive: 'home',
+  'sdps-by-pillar': 'home',
+  'pillar-sdps': 'home',
+  alerts: 'home',
+  'technology-standards': 'technology-standards',
+  'acceptable-use': 'technology-standards',
+  technologies: 'technology-standards',
+  manual: 'manual',
+};
+
+function navSectionForMode(mode) {
+  return NAV_SECTION_BY_MODE[mode] || null;
+}
+
+function sidebarNavMarkup(activeId = null) {
+  return SIDEBAR_NAV_ITEMS.map(item => {
+    const active = item.id === activeId;
+    return `<a class="sidebar-nav-btn${active ? ' active' : ''}" data-nav="${escapeHtml(item.id)}" href="${escapeHtml(item.href)}"${active ? ' aria-current="page"' : ''}><span class="sidebar-nav-icon" aria-hidden="true">${item.icon}</span><span>${escapeHtml(item.label)}</span></a>`;
+  }).join('');
+}
+
 function updateSidebarNav() {
+  const activeId = navSectionForMode(currentMode);
   document.querySelectorAll('#sidebar-nav .sidebar-nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.nav === currentMode);
+    const active = Boolean(btn.dataset.nav) && btn.dataset.nav === activeId;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
+}
+
+// Every view the nav and the command palette can open, by id.
+const VIEW_OPENERS = {
+  home: () => renderHomeView(),
+  'technology-standards': () => renderAcceptableUseView(),
+  list: () => navigateExecutiveTarget('drafting-table'),
+  topology: () => renderTopologyView(),
+  diagrams: () => renderDiagramsView(),
+  'object-types': () => renderObjectTypesView(),
+  onboarding: () => renderCompanyOnboardingView(),
+  'deployment-targets': () => renderDeploymentTargetsView(),
+  teams: () => renderTeamsView(),
+  'requirement-groups': () => renderRequirementGroupsView({ builtIn: false }),
+  'built-in-configs': () => renderRequirementGroupsView({ builtIn: true }),
+  vocabularies: () => renderVocabulariesView(),
+  taxonomies: () => renderTaxonomiesView(),
+};
+
+function openView(viewId) {
+  const open = VIEW_OPENERS[viewId];
+  if (!open) return false;
+  destroyImpactCy();
+  open();
+  focusMainHeading();
+  return true;
 }
 
 function initSidebarNav() {
   const nav = document.getElementById('sidebar-nav');
   if (!nav) return;
-  let html = '';
-  SIDEBAR_NAV_ITEMS.forEach(item => {
-    if (item.section) {
-      html += `<div class="sidebar-nav-section"><div class="sidebar-nav-label">${escapeHtml(item.label)}</div></div>`;
-    } else if (item.href) {
-      html += `<a class="sidebar-nav-btn" href="${escapeHtml(item.href)}"><span class="sidebar-nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></a>`;
-    } else {
-      html += `<button class="sidebar-nav-btn" data-nav="${escapeHtml(item.id)}"><span class="sidebar-nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`;
-    }
-  });
-  nav.innerHTML = html;
-  nav.querySelectorAll('.sidebar-nav-btn[data-nav]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const navId = btn.dataset.nav;
-      if (navId === 'executive') { destroyImpactCy(); renderExecutiveView(); }
-      else if (navId === 'list') { destroyImpactCy(); renderListView(); }
-      else if (navId === 'object-types') { destroyImpactCy(); renderObjectTypesView(); }
-      else if (navId === 'onboarding') { destroyImpactCy(); renderCompanyOnboardingView(); }
-      else if (navId === 'acceptable-use') { destroyImpactCy(); renderAcceptableUseView(); }
-      else if (navId === 'topology') { destroyImpactCy(); renderTopologyView(); }
-      else if (navId === 'diagrams') { destroyImpactCy(); renderDiagramsView(); }
+  nav.innerHTML = sidebarNavMarkup(navSectionForMode(currentMode));
+  nav.querySelectorAll('.sidebar-nav-btn[data-nav]').forEach(link => {
+    link.addEventListener('click', event => {
+      // Let modified clicks (new tab / window) and the User Manual page load normally.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
+      if (!VIEW_OPENERS[link.dataset.nav]) return;
+      event.preventDefault();
+      openView(link.dataset.nav);
     });
   });
 }
@@ -6669,17 +6770,30 @@ function initSidebarNav() {
 let paletteFocusIndex = -1;
 let paletteItems = [];
 
+// Pages that left the left nav stay one ⌘K away. Older nav labels are kept as
+// aliases so muscle memory ("Overview", "Acceptable Use") still finds them.
 const PALETTE_VIEWS = [
-  { id: 'executive',      label: 'Go to Overview',        icon: '⊞' },
-  { id: 'list',           label: 'Go to Drafting Table',  icon: '▤' },
-  { id: 'acceptable-use', label: 'Go to Acceptable Use',  icon: '✓' },
-  { id: 'topology',       label: 'Go to Topology',        icon: '⇄' },
-  { id: 'diagrams',       label: 'Go to Diagrams',        icon: '◫' },
-  { id: 'object-types',   label: 'Go to Object Types',    icon: '⬡' },
-  { id: 'onboarding',     label: 'Go to Onboarding',      icon: '◉' },
-  { id: 'vocabulary',     label: 'Open Vocabulary Guide', icon: '≡', href: 'company-vocabulary.html' },
-  { id: 'manual',         label: 'Open User Manual',      icon: '?', href: 'user-manual.html' },
+  { id: 'home',                 label: 'Go to Home',                         icon: '⌂', aliases: ['Overview', 'Business Pillars', 'Software Deployment Patterns'] },
+  { id: 'technology-standards', label: 'Go to Technology Standards',         icon: '✓', aliases: ['Acceptable Use', 'Technology Lifecycle'] },
+  { id: 'manual',               label: 'Open User Manual',                   icon: '?', href: 'user-manual.html' },
+  { id: 'list',                 label: 'Browse catalog objects',             icon: '▤', aliases: ['Drafting Table'] },
+  { id: 'topology',             label: 'Go to Topology',                     icon: '⇄' },
+  { id: 'diagrams',             label: 'Go to Diagrams',                     icon: '◫' },
+  { id: 'object-types',         label: 'Go to Object Types',                 icon: '⬡' },
+  { id: 'onboarding',           label: 'Go to Onboarding',                   icon: '◉' },
+  { id: 'deployment-targets',   label: 'Go to Deployment Targets',           icon: '📍' },
+  { id: 'teams',                label: 'Go to Teams',                        icon: '👥' },
+  { id: 'requirement-groups',   label: 'Go to Requirement Groups',           icon: '✅' },
+  { id: 'built-in-configs',     label: 'Go to Built-In DRAFT Configurations', icon: '🔧' },
+  { id: 'vocabularies',         label: 'Go to Vocabulary Lists',             icon: '📋' },
+  { id: 'taxonomies',           label: 'Go to Business Taxonomy',            icon: '🏛' },
+  { id: 'vocabulary',           label: 'Open Vocabulary Guide',              icon: '≡', href: 'company-vocabulary.html' },
 ];
+
+function paletteViewMatches(view, query) {
+  if (!query) return true;
+  return [view.label, ...(view.aliases || [])].some(text => text.toLowerCase().includes(query));
+}
 
 const PALETTE_TYPE_ICONS = {
   technology_component: '⬡',
@@ -6719,7 +6833,7 @@ function updatePaletteResults(query) {
   paletteItems = [];
   let html = '';
 
-  const matchingViews = PALETTE_VIEWS.filter(v => !q || v.label.toLowerCase().includes(q));
+  const matchingViews = PALETTE_VIEWS.filter(v => paletteViewMatches(v, q));
   if (matchingViews.length) {
     if (!q) html += '<div class="cmd-section-label">Views</div>';
     matchingViews.forEach(view => {
@@ -6782,8 +6896,7 @@ function selectPaletteItem(idx) {
   if (!item) return;
   closePalette();
   if (item.type === 'view') {
-    const btn = document.querySelector(`#sidebar-nav .sidebar-nav-btn[data-nav="${item.id}"]`);
-    if (btn) btn.click();
+    openView(item.id);
   } else if (item.type === 'link') {
     window.location.href = item.href;
   } else if (item.type === 'object') {
@@ -6857,7 +6970,9 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('hashchange', () => {
+  if (suppressHashSync) return;
   applyRouteFromHash();
+  focusMainHeading();
 });
 
 function initialRender() {
