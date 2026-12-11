@@ -460,6 +460,10 @@ function syncHashForTeamTypeView(teamId, objectType) {
   setHashState({ view: 'team-type', id: teamId, objectType });
 }
 
+function syncHashForAlertsView(type) {
+  setHashState({ view: 'alerts', type });
+}
+
 // Kept for older callers: the Business Pillar tile page is now Home.
 function syncHashForSdpsByPillarView() {
   syncHashForHomeView();
@@ -491,6 +495,16 @@ function resolveRouteAlias(params) {
   if (Object.prototype.hasOwnProperty.call(ROUTE_VIEW_ALIASES, view)) {
     resolved.set('view', ROUTE_VIEW_ALIASES[view]);
   }
+  if (view === 'alerts' && !alertDefinition(resolved.get('type'))) {
+    // No (or an unknown) type: the first list with something in it, else Home.
+    const type = firstNonEmptyAlertType();
+    if (type) {
+      resolved.set('type', type);
+    } else {
+      resolved.delete('type');
+      resolved.set('view', 'home');
+    }
+  }
   return resolved;
 }
 
@@ -515,6 +529,11 @@ function applyRouteFromHash() {
   if (view === 'home') {
     currentDetailId = null;
     renderHomeView();
+    return;
+  }
+  if (view === 'alerts') {
+    currentDetailId = null;
+    renderAlertsView(params.get('type'));
     return;
   }
   if (view === 'detail') {
@@ -3253,26 +3272,193 @@ function pillarTileMarkup({ pillar, objects }) {
   `;
 }
 
+// ── Catalog posture alerts ──────────────────────────────────────────
+// One definition per severity, shared by the Home banner count and the list
+// page behind it, so the two are always computed from the same objects.
+const ALERT_TYPES = [
+  {
+    type: 'critical',
+    color: '#b93a3a',
+    title: 'Open risks',
+    detail: 'Decision records with open or accepted-but-unmitigated risk',
+    label: n => `${n} open risk${n === 1 ? '' : 's'}`,
+    matches: o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'),
+  },
+  {
+    type: 'warning',
+    color: '#c47a14',
+    title: 'Retired components still referenced',
+    detail: 'Lifecycle = retired but inbound references exist',
+    label: n => `${n} retired component${n === 1 ? '' : 's'} still referenced`,
+    matches: o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0,
+  },
+  {
+    type: 'info',
+    color: '#2a6fdb',
+    title: 'Stubs awaiting authoring',
+    detail: 'Catalog status = stub',
+    label: n => `${n} stub${n === 1 ? '' : 's'} awaiting authoring`,
+    matches: o => o.catalogStatus === 'stub',
+  },
+];
+const ALERT_REFERRER_LIMIT = 10;
+
+function alertDefinition(type) {
+  return ALERT_TYPES.find(alert => alert.type === type) || null;
+}
+
+function alertObjects(type) {
+  const definition = alertDefinition(type);
+  return definition ? allObjects.filter(definition.matches) : [];
+}
+
+function firstNonEmptyAlertType() {
+  const hit = ALERT_TYPES.find(alert => alertObjects(alert.type).length > 0);
+  return hit ? hit.type : null;
+}
+
+function alertSeverityLabel(type) {
+  return formatTitleCase(type);
+}
+
 function homeAlertBannerMarkup() {
-  const _openRisks = (browserData.objects || []).filter(o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'));
-  const _retiredInUse = (browserData.objects || []).filter(o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0);
-  const _stubs = (browserData.objects || []).filter(o => o.catalogStatus === 'stub');
-  const _alerts = [];
-  if (_openRisks.length) _alerts.push({ severity: 'critical', label: `${_openRisks.length} open risk${_openRisks.length === 1 ? '' : 's'}`, detail: 'Decision records with open or accepted-but-unmitigated risk', target: 'risks' });
-  if (_retiredInUse.length) _alerts.push({ severity: 'warning', label: `${_retiredInUse.length} retired component${_retiredInUse.length === 1 ? '' : 's'} still referenced`, detail: 'Lifecycle = retired but inbound references exist', target: 'retired' });
-  if (_stubs.length) _alerts.push({ severity: 'info', label: `${_stubs.length} stub${_stubs.length === 1 ? '' : 's'} awaiting authoring`, detail: 'Catalog status = stub', target: 'drafting-table' });
-  const _alertSeverity = sev => ({ critical: '#b93a3a', warning: '#c47a14', info: '#2a6fdb' }[sev] || '#7a6e60');
-  return _alerts.length ? `
+  const cards = ALERT_TYPES
+    .map(alert => ({ alert, count: alertObjects(alert.type).length }))
+    .filter(entry => entry.count > 0);
+  if (!cards.length) return '';
+  return `
     <section class="dashboard-alerts" aria-label="Catalog posture alerts">
-      ${_alerts.map(a => `
-        <button class="alert-card alert-${a.severity}" data-executive-target="${escapeHtml(a.target)}" style="border-left:4px solid ${_alertSeverity(a.severity)};">
-          <span class="alert-sev" style="color:${_alertSeverity(a.severity)};">${a.severity.toUpperCase()}</span>
-          <span class="alert-label">${escapeHtml(a.label)}</span>
-          <span class="alert-detail">${escapeHtml(a.detail)}</span>
+      ${cards.map(({ alert, count }) => `
+        <button type="button" class="alert-card alert-${alert.type}" data-executive-target="alerts:${alert.type}"
+                aria-label="${escapeHtml(`${alertSeverityLabel(alert.type)}: ${alert.label(count)}`)}"
+                style="border-left:4px solid ${alert.color};">
+          <span class="alert-sev" style="color:${alert.color};">${alert.type.toUpperCase()}</span>
+          <span class="alert-label">${escapeHtml(alert.label(count))}</span>
+          <span class="alert-detail">${escapeHtml(alert.detail)}</span>
         </button>
       `).join('')}
     </section>
-  ` : '';
+  `;
+}
+
+function objectHashLink(uid, label) {
+  return `<a class="alert-object-link" href="#view=detail&amp;id=${encodeURIComponent(uid)}">${escapeHtml(label)}</a>`;
+}
+
+function alertObjectLabel(uid) {
+  const target = objectLookup[uid];
+  return target ? target.name || uid : uid;
+}
+
+function criticalAlertRowsMarkup(objects) {
+  return `
+    <table class="alert-list-table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Related object</th></tr></thead>
+      <tbody>
+        ${objects.map(o => `
+          <tr>
+            <td>${objectHashLink(o.uid, o.name || o.uid)}</td>
+            <td>${ardStatusBadge(o.status)}</td>
+            <td>${o.linkedObject
+              ? (objectLookup[o.linkedObject] ? objectHashLink(o.linkedObject, alertObjectLabel(o.linkedObject)) : escapeHtml(o.linkedObject))
+              : '<span class="alert-muted">—</span>'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function warningAlertRowsMarkup(objects) {
+  return `
+    <table class="alert-list-table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Lifecycle</th><th scope="col">Referenced by</th></tr></thead>
+      <tbody>
+        ${objects.map(o => {
+          const references = o.referencedBy || [];
+          const referrers = Array.from(new Set(references.map(ref => ref.source).filter(Boolean)))
+            .sort((a, b) => alertObjectLabel(a).localeCompare(alertObjectLabel(b)));
+          const shown = referrers.slice(0, ALERT_REFERRER_LIMIT);
+          const more = referrers.length - shown.length;
+          return `
+            <tr>
+              <td>${objectHashLink(o.uid, o.name || o.uid)}</td>
+              <td>${escapeHtml(o.typeLabel || formatTypeLabel(o.type))}</td>
+              <td>${lifecycleBadge(o.lifecycleStatus)}</td>
+              <td>
+                <span class="alert-ref-count">${references.length} reference${references.length === 1 ? '' : 's'}</span>
+                <ul class="alert-referrers">
+                  ${shown.map(uid => `<li>${objectLookup[uid] ? objectHashLink(uid, alertObjectLabel(uid)) : escapeHtml(uid)}</li>`).join('')}
+                </ul>
+                ${more > 0 ? `<span class="alert-muted">and ${more} more</span>` : ''}
+              </td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function infoAlertRowsMarkup(objects) {
+  const byType = new Map();
+  objects.forEach(o => {
+    const label = o.typeLabel || formatTypeLabel(o.type);
+    if (!byType.has(label)) byType.set(label, []);
+    byType.get(label).push(o);
+  });
+  return Array.from(byType.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([label, group]) => `
+      <section class="alert-type-group">
+        <h2 class="content-row-title">${escapeHtml(label)} <span class="content-row-count">${group.length}</span></h2>
+        <ul class="alert-stub-list">
+          ${group
+            .slice()
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .map(o => `<li>${objectHashLink(o.uid, o.name || o.uid)} <span class="alert-muted">${escapeHtml(label)}</span></li>`)
+            .join('')}
+        </ul>
+      </section>
+    `).join('');
+}
+
+function renderAlertsView(type) {
+  const definition = alertDefinition(type);
+  if (!definition) {
+    renderHomeView();
+    return;
+  }
+  currentMode = 'alerts';
+  currentDetailId = null;
+  currentSubViewId = null;
+  destroyDetailCy();
+  destroySdpGraphCy();
+  destroyImpactCy();
+  syncHashForAlertsView(definition.type);
+  renderSidebarContent('');
+
+  const objects = alertObjects(definition.type);
+  const rows = !objects.length
+    ? `<p class="empty-state">Nothing to show: no catalog objects match "${escapeHtml(definition.detail)}" right now.</p>`
+    : definition.type === 'critical'
+      ? criticalAlertRowsMarkup(objects)
+      : definition.type === 'warning'
+        ? warningAlertRowsMarkup(objects)
+        : infoAlertRowsMarkup(objects);
+
+  pageRoot.innerHTML = `
+    <div class="view-shell alert-list-view alert-list-${definition.type}">
+      ${topNavMarkup()}
+      ${subviewHeaderMarkup('Home', 'home', definition.title, definition.detail,
+        `<span class="alert-sev" style="color:${definition.color};">${definition.type.toUpperCase()}</span> <span class="alert-list-count">${objects.length}</span>`)}
+      ${rows}
+    </div>
+  `;
+
+  attachExecutiveHandlers();
+  attachTopNavHandlers();
+  attachSidebarHandlers();
 }
 
 function renderHomeView() {
@@ -3659,6 +3845,15 @@ function renderCompanyOnboardingView() {
 }
 
 function navigateExecutiveTarget(target) {
+  if (target.startsWith('alerts:')) {
+    renderAlertsView(target.slice('alerts:'.length));
+    return;
+  }
+  // Targets the banners used before they had list pages.
+  if (target === 'risks' || target === 'retired') {
+    renderAlertsView(target === 'risks' ? 'critical' : 'warning');
+    return;
+  }
   if (target === 'drafting-table') {
     activeCategory = 'architecture';
     activeFilter = 'all';
