@@ -2868,3 +2868,8 @@ a.tech-component-name { text-decoration: none; }
 a.tech-component-name:hover, a.tech-component-name:focus-visible { text-decoration: underline; color: var(--accent-2, var(--accent)); }
 .tech-component-name.unresolved { color: var(--text-muted); font-style: italic; }
 .tech-component-go { color: var(--text-muted); text-decoration: none; }
+
+/* ── Tile icons: framework pictogram or workspace image ─────────── */
+.tile-pictogram img { width: 28px; height: 28px; display: block; }
+.tile-image { display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center; }
+.tile-image img { max-width: 52px; max-height: 52px; object-fit: contain; display: block; }

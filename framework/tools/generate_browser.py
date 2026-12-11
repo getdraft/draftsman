@@ -835,6 +835,92 @@ def strip_legacy_intent(value: Any) -> Any:
     return value
 
 
+TILE_ICON_OUTPUT_DIR = "domain-icons"
+TILE_ICON_IMAGE_SUFFIXES = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp")
+TILE_PICTOGRAM_ROOT = FRAMEWORK_ROOT / "browser" / "domain-icons"
+
+
+def icon_slug(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(value or "").lower()).strip("-")
+
+
+def framework_pictogram_keys() -> set[str]:
+    """Keys of the framework pictogram set (generic names, not a company's domain list)."""
+    if not TILE_PICTOGRAM_ROOT.is_dir():
+        return set()
+    return {path.stem for path in TILE_PICTOGRAM_ROOT.glob("*.svg")}
+
+
+def icon_name_hints(*values: Any) -> list[str]:
+    """Pictogram keys to try for an object without an explicit icon: the slug of each
+    value, then each word of it. A convenience only; unknown names find nothing."""
+    hints: list[str] = []
+    slugs = [icon_slug(value) for value in values if icon_slug(value)]
+    for slug in slugs:
+        hints.append(slug)
+    for slug in slugs:
+        hints.extend(part for part in slug.split("-") if part)
+    return list(dict.fromkeys(hints))
+
+
+def resolve_tile_icon(
+    icon: Any,
+    *,
+    owner_key: str,
+    hints: list[str],
+    search_roots: list[Path],
+    pictograms: set[str],
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Resolve a tile icon. First match wins:
+
+    1. an image path (relative to the workspace or the object's file) -> copied asset;
+    2. an icon key from the framework pictogram set;
+    3. a pictogram whose key matches a slug hint (the name or the file stem);
+    4. None: the browser draws its deterministic monogram.
+
+    Returns (resolution, warning). A resolution is {"kind", "src", "file"} where
+    "file" is the source Path to copy and "src" the relative URL the tile uses.
+    """
+    value = str(icon or "").strip() if isinstance(icon, str) else ""
+    warning = None
+    if value:
+        looks_like_path = "/" in value or "\\" in value or value.lower().endswith(TILE_ICON_IMAGE_SUFFIXES)
+        if looks_like_path:
+            for root in search_roots:
+                try:
+                    root_resolved = root.resolve()
+                    candidate = (root / value).resolve()
+                except OSError:
+                    continue
+                if candidate.suffix.lower() not in TILE_ICON_IMAGE_SUFFIXES or not candidate.is_file():
+                    continue
+                if root_resolved != candidate and root_resolved not in candidate.parents:
+                    continue  # never copy a file from outside the workspace or framework
+                name = f"{icon_slug(owner_key) or 'icon'}-{icon_slug(candidate.stem) or 'image'}{candidate.suffix.lower()}"
+                return {"kind": "image", "src": f"assets/{TILE_ICON_OUTPUT_DIR}/{name}", "file": candidate}, None
+            warning = f"[browser] icon '{value}' for {owner_key} was not found (or is not an image); using the fallback icon."
+        else:
+            key = icon_slug(value)
+            if key in pictograms:
+                return {"kind": "pictogram", "src": f"assets/{TILE_ICON_OUTPUT_DIR}/{key}.svg",
+                        "file": TILE_PICTOGRAM_ROOT / f"{key}.svg"}, None
+            warning = f"[browser] icon key '{value}' for {owner_key} is not in the framework pictogram set; using the fallback icon."
+    for hint in hints:
+        if hint in pictograms:
+            return {"kind": "pictogram", "src": f"assets/{TILE_ICON_OUTPUT_DIR}/{hint}.svg",
+                    "file": TILE_PICTOGRAM_ROOT / f"{hint}.svg"}, warning
+    return None, warning
+
+
+def object_source_dirs(obj: dict[str, Any], workspace_root: Path) -> list[Path]:
+    source = str(obj.get("_source") or "")
+    if not source:
+        return []
+    path = Path(source)
+    candidates = [path] if path.is_absolute() else [REPO_ROOT / path, Path.cwd() / path, workspace_root / path]
+    return [candidate.parent for candidate in candidates if candidate.parent.is_dir()]
+
+
 def build_browser_payload(registry: dict[str, dict[str, Any]], workspace_root: Path) -> dict[str, Any]:
     objects = list(registry.values())
     workspace_vocabulary = load_workspace_vocabulary(workspace_root)
@@ -871,12 +957,35 @@ def build_browser_payload(registry: dict[str, dict[str, Any]], workspace_root: P
         return f"#{LIFECYCLE_COLORS.get(status, LIFECYCLE_COLORS['unknown'])}"
 
     owned_listener_rows = build_owned_listeners(objects)
+    pictograms = framework_pictogram_keys()
+    icon_files: dict[str, Path] = {}
+    icon_warnings: list[str] = []
+
+    def tile_icon_fields(obj: dict[str, Any]) -> dict[str, str]:
+        if obj.get("type") != "domain":
+            return {}
+        source_stem = Path(str(obj.get("_source") or "")).stem
+        resolution, warning = resolve_tile_icon(
+            obj.get("icon"),
+            owner_key=str(obj.get("uid") or ""),
+            hints=icon_name_hints(obj.get("name"), source_stem),
+            search_roots=[workspace_root, *object_source_dirs(obj, workspace_root), FRAMEWORK_ROOT.parent],
+            pictograms=pictograms,
+        )
+        if warning:
+            icon_warnings.append(warning)
+        if not resolution:
+            return {}
+        icon_files[resolution["src"].rsplit("/", 1)[-1]] = resolution["file"]
+        return {"iconSrc": resolution["src"], "iconKind": resolution["kind"]}
+
     for obj in objects:
         obj = strip_legacy_intent(obj)
         object_id = obj["uid"]
         lifecycle_status = browser_lifecycle_status(obj)
         browser_objects.append(
             {
+                **tile_icon_fields(obj),
                 "id": object_id,
                 "uid": object_id,
                 "name": obj["name"],
@@ -888,6 +997,7 @@ def build_browser_payload(registry: dict[str, dict[str, Any]], workspace_root: P
                 "deliveryModel": obj.get("deliveryModel", ""),
                 "domain": obj.get("domain", ""),
                 "description": obj.get("description", ""),
+                "icon": obj.get("icon", "") if isinstance(obj.get("icon"), str) else "",
                 "version": obj.get("version", ""),
                 "catalogStatus": obj.get("catalogStatus", ""),
                 "lifecycleStatus": lifecycle_status,
@@ -1015,6 +1125,25 @@ def build_browser_payload(registry: dict[str, dict[str, Any]], workspace_root: P
         and obj.get("target")
     ]
 
+    business_taxonomy = load_workspace_business_taxonomy(workspace_root)
+    for pillar in business_taxonomy.get("pillars", []):
+        if not pillar.get("icon"):
+            continue  # pillars without artwork keep the monogram; no name hints for pillars
+        resolution, warning = resolve_tile_icon(
+            pillar.get("icon"),
+            owner_key=str(pillar.get("id") or ""),
+            hints=[],
+            search_roots=[workspace_root, workspace_root / ".draft"],
+            pictograms=pictograms,
+        )
+        if warning:
+            icon_warnings.append(warning)
+        if resolution:
+            icon_files[resolution["src"].rsplit("/", 1)[-1]] = resolution["file"]
+            pillar["iconSrc"] = resolution["src"]
+            pillar["iconKind"] = resolution["kind"]
+    warnings.extend(icon_warnings)
+
     return {
         "objects": browser_objects,
         "lookup": browser_lookup,
@@ -1024,12 +1153,14 @@ def build_browser_payload(registry: dict[str, dict[str, Any]], workspace_root: P
         "warnings": warnings,
         "requirements": build_requirement_payload(registry, workspace_root),
         "vocabulary": load_workspace_vocabulary(workspace_root),
-        "businessTaxonomy": load_workspace_business_taxonomy(workspace_root),
+        "businessTaxonomy": business_taxonomy,
         "browserConfig": load_workspace_browser_config(workspace_root),
         "catalogName": workspace_repository_name(workspace_root),
         "logoDataUri": logo_data_uri(),
         "topologyEdges": topology_edges,
         "indexes": catalog_indexes,
+        # Not published: the icon files write_browser copies into assets/domain-icons/.
+        "_iconFiles": icon_files,
     }
 
 
@@ -1071,7 +1202,8 @@ def workspace_theme_source(workspace_root: Path) -> Path:
 
 def write_browser_data(payload: dict[str, Any], asset_dir: Path) -> Path:
     data_path = asset_dir / BROWSER_DATA_OUTPUT_NAME
-    data = json.dumps(payload, default=str, indent=2)
+    public = {key: value for key, value in payload.items() if not key.startswith("_")}
+    data = json.dumps(public, default=str, indent=2)
     data_path.write_text(f"window.DRAFT_BROWSER_DATA = {data};\n", encoding="utf-8")
     return data_path
 
@@ -1145,6 +1277,28 @@ def copy_browser_assets(workspace_root: Path, output_path: Path, *, refresh_shel
     return copied
 
 
+def write_tile_icons(icon_files: dict[str, Path], asset_dir: Path) -> list[Path]:
+    """Copy the icons the catalog uses into assets/domain-icons/.
+
+    Like browser-data.js this is catalog content, so it is rewritten on every run
+    (no --refresh-shell needed); icons the catalog no longer uses are removed.
+    """
+    target_dir = asset_dir / TILE_ICON_OUTPUT_DIR
+    written: list[Path] = []
+    if target_dir.is_dir():
+        for stale in target_dir.iterdir():
+            if stale.is_file() and stale.name not in icon_files:
+                stale.unlink()
+    if not icon_files:
+        return written
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for name, source in sorted(icon_files.items()):
+        target = target_dir / name
+        shutil.copyfile(source, target)
+        written.append(target)
+    return written
+
+
 def write_browser(payload: dict[str, Any], output_path: Path, workspace_root: Path, *, refresh_shell: bool = False) -> list[Path]:
     """Write the browser output directory.
 
@@ -1155,6 +1309,7 @@ def write_browser(payload: dict[str, Any], output_path: Path, workspace_root: Pa
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     copied = copy_browser_assets(workspace_root, output_path, refresh_shell=refresh_shell)
+    copied.extend(write_tile_icons(payload.get("_iconFiles") or {}, browser_asset_dir(output_path)))
     data_path = write_browser_data(payload, browser_asset_dir(output_path))
     if refresh_shell or not output_path.exists():
         template = BROWSER_INDEX_TEMPLATE_PATH.read_text(encoding="utf-8")
