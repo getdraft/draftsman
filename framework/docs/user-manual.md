@@ -457,6 +457,16 @@ Use `--refresh-shell` to force-overwrite all browser shell assets from the frame
 
 GitHub Actions workflows typically regenerate derived docs on pushes that change YAML, framework docs, templates, the browser generator, AI bootstrap files, or README content. Check the local `.github/workflows/` files for the exact path filters in a given repo.
 
+#### Find your way around the browser {#browser-navigation}
+
+The left nav has three entries, the same on every page:
+
+- **Home**: one tile per Business Pillar (with its pattern count) and the Critical, Warning and Info banners. Each banner opens the list of objects behind its count (`#view=alerts&type=critical`, `warning` or `info`).
+- **Technology Standards**: one tile per Domain object. A domain opens its capabilities and mapped Technology Components grouped by lifecycle, with the capability owner for change requests.
+- **User Manual**: this page, inside the same shell.
+
+Everything else (the full object list, Topology, Diagrams, Object Types, Onboarding, Requirement Groups, Vocabulary Lists, Business Taxonomy, Deployment Targets, Teams and the Vocabulary guide) is one ⌘K (Ctrl+K) search away and keeps its `index.html#view=…` link. Older links such as `#view=executive`, `#view=acceptable-use` and `#view=technologies` open the matching new page. An existing site picks up this layout with one `--refresh-shell` run.
+
 #### Map presets {#map-presets}
 
 The Deployment Targets view renders an interactive world map. A workspace can configure which map view opens by default and users can switch between presets with the toggle buttons in the view header.

@@ -1141,6 +1141,7 @@
         <a class="manual-toc-link" href="#commands">Commands</a>
         <a class="manual-toc-link" href="#validation">Validation</a>
         <a class="manual-toc-link" href="#regenerate">Regenerate</a>
+        <a class="manual-toc-sub-link" href="#browser-navigation">Browser navigation</a>
         <a class="manual-toc-sub-link" href="#map-presets">Map presets</a>
         <a class="manual-toc-link" href="#theme">Theme the browser</a>
         <a class="manual-toc-link" href="#review-checklist">Review checklist</a>
@@ -2085,6 +2086,24 @@ python framework/tools/generate_ai_index.py</code></pre>
             framework docs, templates, the browser generator, AI bootstrap files, or README
             content. Check the local <code>.github/workflows/</code> files for the exact path
             filters in a given repo.
+          </p>
+
+          <!-- Browser navigation sub-section -->
+          <div class="chapter-num" id="browser-navigation" style="margin-top:32px;">4.5 · Browser navigation</div>
+          <h3 style="font-family:'IBM Plex Sans',sans-serif;font-size:1rem;font-weight:600;color:var(--ink);margin-bottom:12px;">Find your way around the browser</h3>
+          <p>The left nav has three entries, the same on every page:</p>
+          <ul>
+            <li><strong>Home</strong>: one tile per Business Pillar (with its pattern count) and the Critical, Warning and Info banners. Each banner opens the list of objects behind its count (<code>#view=alerts&amp;type=critical</code>, <code>warning</code> or <code>info</code>).</li>
+            <li><strong>Technology Standards</strong>: one tile per Domain object. A domain opens its capabilities and mapped Technology Components grouped by lifecycle, with the capability owner for change requests.</li>
+            <li><strong>User Manual</strong>: this page, inside the same shell.</li>
+          </ul>
+          <p>
+            Everything else (the full object list, Topology, Diagrams, Object Types, Onboarding,
+            Requirement Groups, Vocabulary Lists, Business Taxonomy, Deployment Targets, Teams and
+            the Vocabulary guide) is one <kbd>⌘K</kbd> (<kbd>Ctrl+K</kbd>) search away and keeps its
+            <code>index.html#view=…</code> link. Older links such as <code>#view=executive</code>,
+            <code>#view=acceptable-use</code> and <code>#view=technologies</code> open the matching
+            new page. An existing site picks up this layout with one <code>--refresh-shell</code> run.
           </p>
 
           <!-- Map presets sub-section -->
