@@ -404,12 +404,17 @@ function syncHashForDetailView(id) {
   setHashState({ view: 'detail', id });
 }
 
-function syncHashForAcceptableUseView() {
+function syncHashForTechnologyStandardsView() {
   setHashState({
-    view: 'acceptable-use',
+    view: 'technology-standards',
     domain: acceptableUseDomainId,
     capability: acceptableUseCapabilityId
   });
+}
+
+// Kept for older callers: Acceptable Use is part of Technology Standards now.
+function syncHashForAcceptableUseView() {
+  syncHashForTechnologyStandardsView();
 }
 
 function syncHashForObjectTypesView() {
@@ -440,8 +445,9 @@ function syncHashForTaxonomiesView() {
   setHashState({ view: 'taxonomies' });
 }
 
+// Kept for older callers: Technology Lifecycle is part of Technology Standards now.
 function syncHashForTechnologiesView() {
-  setHashState({ view: 'technologies' });
+  setHashState({ view: 'technology-standards' });
 }
 
 function syncHashForDeploymentTargetsView() {
@@ -479,6 +485,9 @@ function syncHashForPillarSdpsView(pillarId) {
 const ROUTE_VIEW_ALIASES = {
   executive: 'home',
   'sdps-by-pillar': 'home',
+  // domain / capability params carry over unchanged.
+  technologies: 'technology-standards',
+  'acceptable-use': 'technology-standards',
 };
 
 function resolveRouteAlias(params) {
@@ -545,8 +554,8 @@ function applyRouteFromHash() {
       return;
     }
   }
-  if (view === 'acceptable-use') {
-    renderAcceptableUseView({
+  if (view === 'technology-standards') {
+    renderTechnologyStandardsView({
       domainId: params.get('domain') || null,
       capabilityId: params.get('capability') || null
     });
@@ -592,10 +601,6 @@ function applyRouteFromHash() {
   }
   if (view === 'taxonomies') {
     renderTaxonomiesView();
-    return;
-  }
-  if (view === 'technologies') {
-    renderTechnologiesView();
     return;
   }
   if (view === 'deployment-targets') {
@@ -696,8 +701,8 @@ function attachTopNavHandlers() {
         renderDetailView();
         return;
       }
-      if (nav === 'acceptable-use') {
-        renderAcceptableUseView();
+      if (nav === 'acceptable-use' || nav === 'technology-standards') {
+        renderTechnologyStandardsView();
         return;
       }
       if (nav === 'topology') {
@@ -2272,91 +2277,10 @@ function renderTaxonomiesView() {
 }
 
 // ── Technology Lifecycle view (domain → capability → tech) ──────────
+// Kept for older callers: Technology Lifecycle and Acceptable Use are one
+// Technology Standards page now.
 function renderTechnologiesView() {
-  currentMode = 'technologies';
-  currentDetailId = null;
-  destroyDetailCy();
-  destroySdpGraphCy();
-  destroyImpactCy();
-  syncHashForTechnologiesView();
-  renderSidebarContent('');
-
-  const groups = acceptableUseGroups(); // already groups by domain→capability
-  const lifecycleColors = browserData.lifecycleColors || {};
-
-  const domainSections = groups.map((group, gi) => {
-    const domainId = `tech-domain-${gi}`;
-    const capRows = [];
-    // Group rows by capability
-    const capMap = new Map();
-    group.rows.forEach(row => {
-      const capKey = row.capability?.uid || row.capability?.id || String(gi);
-      if (!capMap.has(capKey)) capMap.set(capKey, { capability: row.capability, techs: [] });
-      capMap.get(capKey).techs.push(row);
-    });
-    capMap.forEach(({ capability, techs }) => {
-      // Sort by lifecycle
-      const order = ['preferred','existing-only','candidate','deprecated','retired','unknown'];
-      techs.sort((a, b) => {
-        const ai = order.indexOf(a.implementation?.lifecycleStatus || 'unknown');
-        const bi = order.indexOf(b.implementation?.lifecycleStatus || 'unknown');
-        return ai - bi;
-      });
-      const techRows = techs.map(row => {
-        const tech = row.technology;
-        const status = row.implementation?.lifecycleStatus || tech?.lifecycleStatus || 'unknown';
-        const color = lifecycleColors[status] ? `#${lifecycleColors[status]}` : '#7a6e60';
-        return `
-          <div class="tech-component-row">
-            <span class="tech-lifecycle-dot" style="background:${color}" title="${escapeHtml(status)}"></span>
-            ${tech ? `<span class="ard-link tech-component-name" data-object-link="${escapeHtml(tech.uid || '')}">${escapeHtml(tech.name || tech.uid || '')}</span>`
-                   : `<span class="tech-component-name">${escapeHtml(row.implementation?.ref || '')}</span>`}
-            <span class="badge badge-inactive" style="font-size:0.7rem">${escapeHtml(status)}</span>
-          </div>
-        `;
-      }).join('');
-      capRows.push(`
-        <div class="tech-capability-group">
-          <p class="tech-capability-label">${escapeHtml(capability?.name || 'Unassigned')}</p>
-          ${techRows}
-        </div>
-      `);
-    });
-
-    const totalTechs = group.rows.length;
-    return `
-      <div class="tech-domain-section">
-        <button class="tech-domain-header" data-domain-toggle="${domainId}">
-          <span>${escapeHtml(group.domain?.name || 'Unassigned Domain')}</span>
-          <span class="badge badge-inactive">${totalTechs} component${totalTechs === 1 ? '' : 's'}</span>
-        </button>
-        <div class="tech-domain-body" id="${domainId}" style="display:none">
-          ${capRows.join('') || '<p class="empty-state">No technology components mapped.</p>'}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      ${subviewHeaderMarkup('Home', 'home', 'Technology Lifecycle', 'Browse technology components by domain, capability, and lifecycle status')}
-      <div class="tech-domain-list">
-        ${domainSections || '<p class="empty-state">No technology components or domain mappings found.</p>'}
-      </div>
-    </div>
-  `;
-
-  pageRoot.querySelectorAll('[data-domain-toggle]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const body = document.getElementById(btn.dataset.domainToggle);
-      if (body) body.style.display = body.style.display === 'none' ? '' : 'none';
-    });
-  });
-  attachExecutiveHandlers();
-  attachTopNavHandlers();
-  attachSidebarHandlers();
-  attachObjectLinkHandlers(pageRoot);
+  renderTechnologyStandardsView();
 }
 
 // ── Deployment Targets view — SDPs grouped by target ────────────────
@@ -3881,8 +3805,12 @@ function navigateExecutiveTarget(target) {
     renderTaxonomiesView();
     return;
   }
-  if (target === 'technologies') {
-    renderTechnologiesView();
+  if (target === 'technologies' || target === 'technology-standards') {
+    renderTechnologyStandardsView();
+    return;
+  }
+  if (target.startsWith('technology-standards-domain:')) {
+    renderTechnologyStandardsView({ domainId: target.slice('technology-standards-domain:'.length) });
     return;
   }
   if (target === 'deployment-targets') {
@@ -3925,11 +3853,11 @@ function navigateExecutiveTarget(target) {
     return;
   }
   if (target === 'acceptable-use') {
-    renderAcceptableUseView();
+    renderTechnologyStandardsView();
     return;
   }
   if (target.startsWith('acceptable-domain:')) {
-    renderAcceptableUseView({ domainId: target.slice('acceptable-domain:'.length) });
+    renderTechnologyStandardsView({ domainId: target.slice('acceptable-domain:'.length) });
     return;
   }
 }
@@ -3963,7 +3891,7 @@ function focusMainHeading() {
   heading.focus({ preventScroll: true });
 }
 
-function acceptableUseDomainModels() {
+function acceptableUseDomainModels({ includeEmpty = false } = {}) {
   const indexedDomains = catalogIndexes.domainCapability?.domains;
   if (Array.isArray(indexedDomains)) {
     return indexedDomains.map(indexDomain => {
@@ -3995,7 +3923,7 @@ function acceptableUseDomainModels() {
         capabilityGroups,
         rows: capabilityGroups.flatMap(group => group.rows)
       };
-    }).filter(group => group.rows.length > 0);
+    }).filter(group => includeEmpty || group.rows.length > 0);
   }
 
   const groups = new Map();
@@ -4041,12 +3969,31 @@ function acceptableUseDomainModels() {
       group.rows.push(...rows);
     });
   return Array.from(groups.values())
-    .filter(group => group.rows.length > 0)
+    .filter(group => includeEmpty || group.rows.length > 0)
     .sort((a, b) => {
       const nameA = a.domain.name || a.domain.id || '';
       const nameB = b.domain.name || b.domain.id || '';
       return nameA.localeCompare(nameB);
     });
+}
+
+// Technology Standards shows every Domain object in the catalog (framework
+// built-ins, workspace domains and overlays), including domains with no
+// capabilities or no mapped technologies, sorted by name. Capabilities with no
+// domain collect on one Unassigned tile, last. Membership comes from
+// Capability.domain (via the domain/capability index when it is present).
+const UNASSIGNED_DOMAIN_ID = 'domain.unassigned';
+
+function technologyStandardsDomainModels() {
+  const groups = acceptableUseDomainModels({ includeEmpty: true });
+  const isUnassigned = group => group.domain.id === UNASSIGNED_DOMAIN_ID;
+  return groups
+    .map(group => (isUnassigned(group) && !objectLookup[UNASSIGNED_DOMAIN_ID]
+      ? { ...group, domain: { ...group.domain, name: 'Unassigned' } }
+      : group))
+    .filter(group => !isUnassigned(group) || group.capabilityGroups.length > 0)
+    .sort((a, b) => Number(isUnassigned(a)) - Number(isUnassigned(b))
+      || (a.domain.name || a.domain.id || '').localeCompare(b.domain.name || b.domain.id || ''));
 }
 
 function acceptableUseStats(groups) {
@@ -4087,10 +4034,10 @@ function acceptableUseFindCapabilityModel(groups, capabilityId, domainId = null)
 function acceptableUseSidebarMarkup(groups, stats, selectedDomain = null, selectedCapability = null) {
   return `
     <div class="sidebar-block">
-      <div class="legend-title">Acceptable Use Technology</div>
+      <div class="legend-title">Technology Standards</div>
       <div class="current-filter"><span class="dot" style="background:#7c3a6b"></span><span>${pluralize(stats.mappedTechnologyCount, 'mapped Technology Component')}</span></div>
       <div class="current-filter"><span class="dot" style="background:#22c55e"></span><span>${pluralize(stats.capabilityCount, 'capability group')}</span></div>
-      <div class="current-filter"><span class="dot" style="background:#f59e0b"></span><span>${pluralize(stats.domainCount, 'domain group')}</span></div>
+      <div class="current-filter"><span class="dot" style="background:#f59e0b"></span><span>${pluralize(stats.domainCount, 'domain')}</span></div>
     </div>
     ${(selectedDomain || selectedCapability) ? `
       <div class="sidebar-block">
@@ -4100,7 +4047,7 @@ function acceptableUseSidebarMarkup(groups, stats, selectedDomain = null, select
       </div>
     ` : ''}
     <div class="sidebar-block">
-      <div class="legend-title">Lifecycle Legend</div>
+      <div class="legend-title">Mapped Lifecycle</div>
       ${acceptableUseLifecycleSummaryMarkup(groups.flatMap(group => group.rows), { emptyText: 'No mapped lifecycle status' })}
     </div>
   `;
@@ -4232,7 +4179,8 @@ function attachAcceptableUseHandlers() {
     item.addEventListener('click', () => {
       const domainId = item.dataset.acceptableDomain;
       const capabilityId = item.dataset.acceptableCapability || null;
-      renderAcceptableUseView({ domainId, capabilityId });
+      renderTechnologyStandardsView({ domainId, capabilityId });
+      focusMainHeading();
     });
   });
 }
@@ -4458,37 +4406,107 @@ function renderTopologyView() {
   attachObjectLinkHandlers(pageRoot);
 }
 
-function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) {
-  currentMode = 'acceptable-use';
+function technologyStandardsDomainTileMarkup(group) {
+  const capabilityCount = group.capabilityGroups.length;
+  const techCount = acceptableUseUniqueTechnologyCount(group.rows);
+  const name = group.domain.name || group.domain.id;
+  const counts = `${pluralize(capabilityCount, 'capability', 'capabilities')} · ${pluralize(techCount, 'component')}`;
+  return `
+    <button type="button" class="home-tile tech-standards-tile" data-acceptable-domain="${escapeHtml(group.domain.id)}"
+            aria-label="${escapeHtml(`${name}: ${counts}`)}">
+      <span class="home-tile-icon">${domainIconMarkup(group.domain)}</span>
+      <span class="home-tile-title">${escapeHtml(name)}</span>
+      <span class="tech-standards-tile-meta">${escapeHtml(counts)}</span>
+    </button>
+  `;
+}
+
+// The tile icon for a Domain. Slice 4 adds the optional `icon` field; until
+// then every domain gets its deterministic monogram.
+function domainIconMarkup(domain) {
+  return monogramMarkup(domain.name || domain.id, domain.uid || domain.id);
+}
+
+function technologyStandardsComponentRowsMarkup(rows) {
+  const byRef = new Map();
+  rows.forEach(row => {
+    const key = row.technology?.uid || row.implementation?.ref || '';
+    if (!byRef.has(key)) byRef.set(key, row);
+  });
+  return Array.from(byRef.values())
+    .sort((a, b) => lifecycleSortRank(a.implementation?.lifecycleStatus) - lifecycleSortRank(b.implementation?.lifecycleStatus)
+      || (a.technology?.name || a.implementation?.ref || '').localeCompare(b.technology?.name || b.implementation?.ref || ''))
+    .map(row => {
+      const tech = row.technology;
+      const status = row.implementation?.lifecycleStatus || tech?.lifecycleStatus || 'unknown';
+      const color = '#' + (lifecycleColors[status] || lifecycleColors.unknown);
+      const name = tech ? (tech.name || tech.uid) : (row.implementation?.ref || 'Unresolved Component Reference');
+      return `
+        <li class="tech-component-row">
+          <span class="tech-lifecycle-dot" style="background:${color}" aria-hidden="true"></span>
+          ${tech
+            ? `<a class="tech-component-name" href="#view=detail&amp;id=${encodeURIComponent(tech.uid || tech.id)}">${escapeHtml(name)}</a>`
+            : `<span class="tech-component-name unresolved">${escapeHtml(name)}</span>`}
+          <span class="badge">${escapeHtml(status)}</span>
+          ${tech ? `<a class="tech-component-go" href="#view=detail&amp;id=${encodeURIComponent(tech.uid || tech.id)}" aria-hidden="true" tabindex="-1">→</a>` : ''}
+        </li>
+      `;
+    }).join('');
+}
+
+function technologyStandardsDomainDetailMarkup(group) {
+  const domain = group.domain;
+  const sections = group.capabilityGroups.map(capabilityGroup => {
+    const capability = capabilityGroup.capability;
+    const techCount = acceptableUseUniqueTechnologyCount(capabilityGroup.rows);
+    return `
+      <section class="tech-capability-group">
+        <h2 class="tech-capability-heading">
+          <button type="button" class="tech-capability-link" data-acceptable-domain="${escapeHtml(domain.id)}" data-acceptable-capability="${escapeHtml(capability.id)}">${escapeHtml(capability.name || capability.id)}</button>
+          <span class="content-row-count">${pluralize(techCount, 'component')}</span>
+        </h2>
+        ${capabilityGroup.rows.length
+          ? `<ul class="tech-component-list">${technologyStandardsComponentRowsMarkup(capabilityGroup.rows)}</ul>`
+          : '<p class="acceptable-use-empty-note">No Technology Components are mapped to this capability yet.</p>'}
+      </section>
+    `;
+  }).join('');
+  return `
+    <section class="header-card">
+      <div class="header-top">
+        <div class="header-title">
+          <h2>${escapeHtml(domain.name || domain.id)}</h2>
+          <div class="object-id">${escapeHtml(domain.id || '')}</div>
+        </div>
+      </div>
+      ${domain.description ? `<div class="header-description">${escapeHtml(domain.description)}</div>` : '<div class="header-description">No domain description documented.</div>'}
+      ${acceptableUseLifecycleSummaryMarkup(group.rows, { emptyText: 'No Technology Components are mapped in this domain yet.' })}
+    </section>
+    <div class="tech-standards-capabilities">
+      ${sections || '<div class="empty-card" style="padding:24px;">No capabilities are assigned to this domain yet.</div>'}
+    </div>
+  `;
+}
+
+function renderTechnologyStandardsView({ domainId = null, capabilityId = null } = {}) {
+  currentMode = 'technology-standards';
   currentDetailId = null;
   destroyDetailCy();
   destroySdpGraphCy();
   destroyImpactCy();
-  const groups = acceptableUseDomainModels();
+  const groups = technologyStandardsDomainModels();
   let selectedDomainGroup = acceptableUseFindDomainModel(groups, domainId);
-  let selectedCapabilityPair = acceptableUseFindCapabilityModel(groups, capabilityId, selectedDomainGroup?.domain.id || null);
+  const selectedCapabilityPair = acceptableUseFindCapabilityModel(groups, capabilityId, selectedDomainGroup?.domain.id || null);
   if (selectedCapabilityPair && !selectedDomainGroup) {
     selectedDomainGroup = selectedCapabilityPair.domainGroup;
   }
-  if (capabilityId && !selectedCapabilityPair) {
-    capabilityId = null;
-  }
-  if (domainId && !selectedDomainGroup) {
-    domainId = null;
-  }
   acceptableUseDomainId = selectedDomainGroup?.domain.id || null;
   acceptableUseCapabilityId = selectedCapabilityPair?.capabilityGroup.capability.id || null;
-  syncHashForAcceptableUseView();
+  syncHashForTechnologyStandardsView();
 
   const stats = acceptableUseStats(groups);
   const selectedCapability = selectedCapabilityPair?.capabilityGroup.capability || null;
   renderSidebarContent(acceptableUseSidebarMarkup(groups, stats, selectedDomainGroup?.domain || null, selectedCapability));
-
-  const headerBadges = `
-    <span class="badge">${pluralize(stats.mappedTechnologyCount, 'mapped Technology Component')}</span>
-    <span class="badge">${pluralize(stats.capabilityCount, 'capability group')}</span>
-    <span class="badge">${pluralize(stats.domainCount, 'domain group')}</span>
-  `;
 
   if (selectedCapabilityPair) {
     const { domainGroup, capabilityGroup } = selectedCapabilityPair;
@@ -4496,7 +4514,7 @@ function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) 
     pageRoot.innerHTML = `
       <div class="view-shell">
         ${topNavMarkup()}
-        ${subviewHeaderMarkup(domainGroup.domain.name || 'Domain', `acceptable-domain:${domainGroup.domain.id}`, capability.name || capability.id, 'Technology Components mapped to this capability', `
+        ${subviewHeaderMarkup(domainGroup.domain.name || 'Domain', `technology-standards-domain:${domainGroup.domain.id}`, capability.name || capability.id, 'Technology Components mapped to this capability', `
           <span class="badge">${acceptableUseCapabilityCount(capabilityGroup.rows)}</span>
           ${capability.catalogStatus ? catalogBadge(capability.catalogStatus) : ''}
         `)}
@@ -4509,75 +4527,47 @@ function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) 
             <div class="acceptable-use-owner">${acceptableUseOwnerMarkup(capability.owner)}</div>
           </div>
           ${capability.description ? `<div class="header-description">${escapeHtml(capability.description)}</div>` : '<div class="header-description">No capability description documented.</div>'}
-          ${acceptableUseLifecycleSummaryMarkup(capabilityGroup.rows, { emptyText: 'No TechnologyComponents are mapped to this capability yet.' })}
+          ${acceptableUseLifecycleSummaryMarkup(capabilityGroup.rows, { emptyText: 'No Technology Components are mapped to this capability yet.' })}
         </section>
         <div class="acceptable-use-tech-list">
-          ${capabilityGroup.rows.map(acceptableUseTechnologyCardMarkup).join('') || '<div class="empty-card" style="padding:24px;">No TechnologyComponents are mapped to this capability yet.</div>'}
+          ${capabilityGroup.rows.map(acceptableUseTechnologyCardMarkup).join('') || '<div class="empty-card" style="padding:24px;">No Technology Components are mapped to this capability yet.</div>'}
         </div>
       </div>
     `;
-    attachExecutiveHandlers();
-    attachTopNavHandlers();
-    attachObjectLinkHandlers(pageRoot);
-    attachAcceptableUseHandlers();
-    return;
-  }
-
-  if (selectedDomainGroup) {
+  } else if (selectedDomainGroup) {
     pageRoot.innerHTML = `
       <div class="view-shell">
         ${topNavMarkup()}
-        ${subviewHeaderMarkup('Acceptable Use', 'acceptable-use', selectedDomainGroup.domain.name || selectedDomainGroup.domain.id, 'Capability groups in this domain', `
+        ${subviewHeaderMarkup('Technology Standards', 'technology-standards', selectedDomainGroup.domain.name || selectedDomainGroup.domain.id, 'Technology Components by capability', `
           <span class="badge">${pluralize(selectedDomainGroup.capabilityGroups.length, 'capability', 'capabilities')}</span>
           <span class="badge">${pluralize(acceptableUseUniqueTechnologyCount(selectedDomainGroup.rows), 'Technology Component')}</span>
         `)}
-        <section class="header-card">
-          <div class="header-top">
-            <div class="header-title">
-              <h2>${escapeHtml(selectedDomainGroup.domain.name || selectedDomainGroup.domain.id)}</h2>
-              <div class="object-id">${escapeHtml(selectedDomainGroup.domain.id || '')}</div>
-            </div>
-          </div>
-          ${selectedDomainGroup.domain.description ? `<div class="header-description">${escapeHtml(selectedDomainGroup.domain.description)}</div>` : '<div class="header-description">No domain description documented.</div>'}
-          ${acceptableUseLifecycleSummaryMarkup(selectedDomainGroup.rows, { emptyText: 'No TechnologyComponents are mapped in this domain yet.' })}
-        </section>
-        <div class="acceptable-use-grid capability-grid">
-          ${selectedDomainGroup.capabilityGroups.map(group => acceptableUseCapabilityTileMarkup(selectedDomainGroup, group)).join('') || '<div class="empty-card" style="padding:24px;">No capabilities are assigned to this domain yet.</div>'}
+        ${technologyStandardsDomainDetailMarkup(selectedDomainGroup)}
+      </div>
+    `;
+  } else {
+    pageRoot.innerHTML = `
+      <div class="view-shell">
+        ${topNavMarkup()}
+        <div class="subview-header">
+          <h1>Technology Standards</h1>
+          <p>Company-approved technologies, by domain</p>
+        </div>
+        <div class="home-tiles tech-standards-grid">
+          ${groups.map(technologyStandardsDomainTileMarkup).join('') || '<p class="empty-state">No Domain objects are in this catalog yet.</p>'}
         </div>
       </div>
     `;
-    attachExecutiveHandlers();
-    attachTopNavHandlers();
-    attachObjectLinkHandlers(pageRoot);
-    attachAcceptableUseHandlers();
-    return;
   }
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      <section class="header-card">
-        <div class="header-top">
-          <div class="header-title">
-            <h2>Acceptable Use Technology</h2>
-            <div class="object-id">Technology Component lifecycle map</div>
-          </div>
-          <div class="badges">
-            ${headerBadges}
-          </div>
-        </div>
-        <div class="header-description">
-          Start with a governing domain, then open a capability to see the TechnologyComponents approved or allowed for that capability and their lifecycle status.
-        </div>
-      </section>
-      <div class="acceptable-use-grid domain-grid">
-        ${groups.map(acceptableUseDomainTileMarkup).join('') || '<div class="empty-card" style="padding:24px;">No capability domains are available.</div>'}
-      </div>
-    </div>
-  `;
+  attachExecutiveHandlers();
   attachTopNavHandlers();
   attachObjectLinkHandlers(pageRoot);
   attachAcceptableUseHandlers();
+}
+
+// Kept for older callers: Acceptable Use is part of Technology Standards now.
+function renderAcceptableUseView(options = {}) {
+  renderTechnologyStandardsView(options);
 }
 
 function renderListView() {
@@ -6923,7 +6913,7 @@ function updateSidebarNav() {
 // Every view the nav and the command palette can open, by id.
 const VIEW_OPENERS = {
   home: () => renderHomeView(),
-  'technology-standards': () => renderAcceptableUseView(),
+  'technology-standards': () => renderTechnologyStandardsView(),
   list: () => navigateExecutiveTarget('drafting-table'),
   topology: () => renderTopologyView(),
   diagrams: () => renderDiagramsView(),
