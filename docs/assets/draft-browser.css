@@ -2703,7 +2703,34 @@ html, body {
 }
 .team-object-link:last-child { border-bottom: none; }
 /* ── SDP pillar + object tile grids ─────────────────────────────── */
+.sdp-pillar-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .sdp-pillar-grid .home-tile { min-height: 160px; }
+
+/* ── Home: Business Pillars section ─────────────────────────────── */
+.home-pillars { margin-top: 8px; }
+.home-pillars .content-row-header { margin-bottom: 12px; }
+
+/* Tiles are buttons everywhere; give them one visible keyboard focus ring. */
+.home-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Deterministic monogram used when a tile has no artwork. */
+.tile-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
 .sdp-object-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .sdp-object-grid .home-tile { min-height: 180px; justify-content: flex-start; }
 
@@ -2776,3 +2803,73 @@ html, body {
 @keyframes catalog-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ── Alert list pages (#view=alerts&type=…) ─────────────────────── */
+.alert-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-top: 8px;
+}
+.alert-list-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-strong, var(--line));
+}
+.alert-list-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.alert-object-link { color: var(--accent-2, var(--accent)); text-decoration: none; font-weight: 500; }
+.alert-object-link:hover, .alert-object-link:focus-visible { text-decoration: underline; }
+.alert-referrers { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.alert-ref-count { font-size: 0.78rem; color: var(--text-muted); }
+.alert-muted { color: var(--text-muted); font-size: 0.8rem; }
+.alert-list-count { font-weight: 700; font-size: 1.1rem; margin-left: 6px; }
+.alert-type-group + .alert-type-group { margin-top: 20px; }
+.alert-stub-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; }
+.alert-stub-list li { display: flex; gap: 8px; align-items: baseline; }
+
+/* ── Technology Standards (#view=technology-standards) ──────────── */
+.tech-standards-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.tech-standards-grid .home-tile { min-height: 150px; }
+.tech-standards-tile-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+.tech-standards-capabilities { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
+.tech-capability-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  border-bottom: 1px solid var(--line-strong, var(--line));
+  padding-bottom: 6px;
+}
+.tech-capability-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-2, var(--accent));
+  cursor: pointer;
+  text-align: left;
+}
+.tech-capability-link:hover, .tech-capability-link:focus-visible { text-decoration: underline; }
+.tech-capability-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tech-component-list { list-style: none; margin: 0; padding: 0; }
+a.tech-component-name { text-decoration: none; }
+a.tech-component-name:hover, a.tech-component-name:focus-visible { text-decoration: underline; color: var(--accent-2, var(--accent)); }
+.tech-component-name.unresolved { color: var(--text-muted); font-style: italic; }
+.tech-component-go { color: var(--text-muted); text-decoration: none; }
+
+/* ── Tile icons: framework pictogram or workspace image ─────────── */
+.tile-pictogram img { width: 28px; height: 28px; display: block; }
+.tile-image { display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center; }
+.tile-image img { max-width: 52px; max-height: 52px; object-fit: contain; display: block; }
