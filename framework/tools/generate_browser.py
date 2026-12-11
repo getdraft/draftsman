@@ -1170,6 +1170,15 @@ BROWSER_ASSET_OUTPUT_DIR = "assets"
 BROWSER_ASSET_ROOT = FRAMEWORK_ROOT / "browser"
 BROWSER_INDEX_TEMPLATE_PATH = BROWSER_ASSET_ROOT / "index.template.html"
 USER_MANUAL_TEMPLATE_PATH = BROWSER_ASSET_ROOT / "user-manual.html"
+SHELL_SIDEBAR_PARTIAL_PATH = BROWSER_ASSET_ROOT / "shell-sidebar.html"
+SHELL_PALETTE_PARTIAL_PATH = BROWSER_ASSET_ROOT / "shell-palette.html"
+SHELL_SIDEBAR_PLACEHOLDER_RE = re.compile(r"^[ \t]*<!-- draft:shell-sidebar -->[ \t]*\n", re.MULTILINE)
+SHELL_PALETTE_PLACEHOLDER_RE = re.compile(r"^[ \t]*<!-- draft:shell-palette -->[ \t]*\n", re.MULTILINE)
+SHELL_LEGEND_BLOCK_RE = re.compile(
+    r"^[ \t]*<!-- draft:shell-legend -->[ \t]*\n(.*?)^[ \t]*<!-- /draft:shell-legend -->[ \t]*\n",
+    re.MULTILINE | re.DOTALL,
+)
+PARTIAL_HEADER_COMMENT_RE = re.compile(r"\A\s*<!--.*?-->[ \t]*\n", re.DOTALL)
 BROWSER_STATIC_ASSET_NAMES = (
     "draft-browser.css",
     "draft-browser-sdp.css",
@@ -1299,6 +1308,31 @@ def write_tile_icons(icon_files: dict[str, Path], asset_dir: Path) -> list[Path]
     return written
 
 
+def read_shell_partial(path: Path) -> str:
+    """Read a shared shell partial without its leading explanatory comment."""
+    return PARTIAL_HEADER_COMMENT_RE.sub("", path.read_text(encoding="utf-8"), count=1)
+
+
+def render_shell_page(template: str, *, include_legend: bool = True) -> str:
+    """Insert the shared catalog shell (left sidebar and ⌘K palette) into a page.
+
+    index.html and user-manual.html both carry ``<!-- draft:shell-sidebar -->``
+    and ``<!-- draft:shell-palette -->`` placeholders so the brand, search
+    button, left nav and palette markup come from one source. The lifecycle
+    legend only belongs on catalog pages, so pages that have no lifecycle
+    content pass ``include_legend=False``. Templates without placeholders are
+    returned unchanged.
+    """
+    sidebar = read_shell_partial(SHELL_SIDEBAR_PARTIAL_PATH)
+    if include_legend:
+        sidebar = SHELL_LEGEND_BLOCK_RE.sub(lambda match: match.group(1), sidebar)
+    else:
+        sidebar = SHELL_LEGEND_BLOCK_RE.sub("", sidebar)
+    palette = read_shell_partial(SHELL_PALETTE_PARTIAL_PATH)
+    rendered = SHELL_SIDEBAR_PLACEHOLDER_RE.sub(lambda _match: sidebar, template, count=1)
+    return SHELL_PALETTE_PLACEHOLDER_RE.sub(lambda _match: palette, rendered, count=1)
+
+
 def write_browser(payload: dict[str, Any], output_path: Path, workspace_root: Path, *, refresh_shell: bool = False) -> list[Path]:
     """Write the browser output directory.
 
@@ -1313,7 +1347,7 @@ def write_browser(payload: dict[str, Any], output_path: Path, workspace_root: Pa
     data_path = write_browser_data(payload, browser_asset_dir(output_path))
     if refresh_shell or not output_path.exists():
         template = BROWSER_INDEX_TEMPLATE_PATH.read_text(encoding="utf-8")
-        output_path.write_text(template, encoding="utf-8")
+        output_path.write_text(render_shell_page(template), encoding="utf-8")
         copied.append(output_path)
     return [data_path, *copied]
 
@@ -1713,7 +1747,11 @@ def write_markdown_page(source_path: Path, output_path: Path, fallback_title: st
 
 
 def write_user_manual(source_path: Path, output_path: Path) -> bool:
-    """Copy the pre-built user manual HTML template to the output path.
+    """Write the pre-built user manual HTML template to the output path.
+
+    The manual renders inside the catalog shell: the shared left sidebar and
+    ⌘K palette are inserted (without the lifecycle legend) and draft-browser.js
+    drives the brand, left nav and search on this page too.
 
     Replaces the logo src placeholder with the actual base64 data URI so the
     page is fully self-contained and works regardless of the assets directory
@@ -1725,7 +1763,7 @@ def write_user_manual(source_path: Path, output_path: Path) -> bool:
     """
     if USER_MANUAL_TEMPLATE_PATH.exists():
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        content = USER_MANUAL_TEMPLATE_PATH.read_text(encoding="utf-8")
+        content = render_shell_page(USER_MANUAL_TEMPLATE_PATH.read_text(encoding="utf-8"), include_legend=False)
         logo_uri = logo_data_uri()
         if logo_uri:
             content = content.replace('src="assets/draft-logo.png"', f'src="{logo_uri}"')

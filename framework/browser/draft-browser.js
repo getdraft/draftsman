@@ -29,6 +29,11 @@ indexHierarchyNodes(businessTaxonomy.hierarchy);
 const pageRoot = document.getElementById('page-root');
 const sidebarContent = document.getElementById('sidebar-content');
 const legend = document.getElementById('legend');
+// Pages that only borrow the catalog shell (the User Manual) have no
+// #page-root. They mark themselves with <body data-draft-page="…">; on them
+// this script drives the brand, left nav and ⌘K search only, and every catalog
+// destination opens index.html instead of rendering in place.
+const SHELL_ONLY_PAGE = pageRoot ? null : ((document.body && document.body.dataset && document.body.dataset.draftPage) || 'shell');
 document.getElementById('draft-logo').src = browserData.logoDataUri || 'draftlogo.png';
 document.getElementById('catalog-name').textContent = browserData.catalogName || 'Catalog';
 document.getElementById('browser-mode').textContent = 'GitHub Pages';
@@ -226,7 +231,7 @@ const CATEGORY_CONFIG = [
 let activeCategory = 'architecture';
 let activeFilter = 'all';
 let currentDetailId = null;
-let currentMode = 'home';
+let currentMode = SHELL_ONLY_PAGE || 'home';
 let acceptableUseDomainId = null;
 let acceptableUseCapabilityId = null;
 let currentSubViewId = null;
@@ -236,12 +241,14 @@ let detailCy = null;
 let currentSdmScalingFilter = 'all';
 let suppressHashSync = false;
 
-Object.entries(lifecycleColors).forEach(([label, value]) => {
-  const item = document.createElement('div');
-  item.className = 'legend-item';
-  item.innerHTML = `<span class="dot" style="background:${'#' + value}"></span><span>${label}</span>`;
-  legend.appendChild(item);
-});
+if (legend) {
+  Object.entries(lifecycleColors).forEach(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="dot" style="background:${'#' + value}"></span><span>${label}</span>`;
+    legend.appendChild(item);
+  });
+}
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -6946,9 +6953,19 @@ const VIEW_OPENERS = {
   taxonomies: () => renderTaxonomiesView(),
 };
 
+// Catalog URL for a view or an object, used where the view cannot render in
+// place (shell-only pages such as the User Manual).
+function catalogHref(params) {
+  return `index.html#${new URLSearchParams(params).toString()}`;
+}
+
 function openView(viewId) {
   const open = VIEW_OPENERS[viewId];
   if (!open) return false;
+  if (SHELL_ONLY_PAGE) {
+    window.location.href = catalogHref({ view: viewId });
+    return true;
+  }
   destroyImpactCy();
   open();
   focusMainHeading();
@@ -6963,7 +6980,8 @@ function initSidebarNav() {
     link.addEventListener('click', event => {
       // Let modified clicks (new tab / window) and the User Manual page load normally.
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
-      if (!VIEW_OPENERS[link.dataset.nav]) return;
+      // On shell-only pages the plain href (index.html#view=…) is already right.
+      if (SHELL_ONLY_PAGE || !VIEW_OPENERS[link.dataset.nav]) return;
       event.preventDefault();
       openView(link.dataset.nav);
     });
@@ -7104,7 +7122,8 @@ function selectPaletteItem(idx) {
   } else if (item.type === 'link') {
     window.location.href = item.href;
   } else if (item.type === 'object') {
-    showDetailView(item.id);
+    if (SHELL_ONLY_PAGE) window.location.href = catalogHref({ view: 'detail', id: item.id });
+    else showDetailView(item.id);
   }
 }
 
@@ -7174,7 +7193,8 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('hashchange', () => {
-  if (suppressHashSync) return;
+  // A shell-only page's hash is its own (e.g. #part-3 in the User Manual).
+  if (suppressHashSync || SHELL_ONLY_PAGE) return;
   applyRouteFromHash();
   focusMainHeading();
 });
@@ -7182,6 +7202,7 @@ window.addEventListener('hashchange', () => {
 function initialRender() {
   initSidebarNav();
   initPalette();
+  if (SHELL_ONLY_PAGE) return;
   applyRouteFromHash();
 
   // Warm up the world-atlas fetch in the background so the map is ready

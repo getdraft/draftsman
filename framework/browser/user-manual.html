@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DRAFT User Manual</title>
+  <link rel="stylesheet" href="assets/draft-browser.css">
+  <link rel="stylesheet" href="assets/workspace-theme.css">
   <style>
     /* ── Font faces ─────────────────────────────────────────── */
     @font-face {
@@ -57,7 +59,9 @@
     }
 
     /* ── Design tokens ──────────────────────────────────────── */
-    :root {
+    /* Scoped to the manual column: the catalog sidebar (draft-browser.css)
+       keeps its own tokens so the left nav is identical on every page. */
+    .manual-main {
       --paper:        #f3eee4;
       --paper-soft:   #ebe4d5;
       --paper-strong: #ddd3bf;
@@ -82,7 +86,11 @@
     }
 
     /* ── Reset & base ───────────────────────────────────────── */
-    *, *::before, *::after {
+    /* :where() keeps these at zero specificity, matching the page-level
+       reset and element rules this template had before it moved into the
+       catalog shell. */
+    :where(.manual-main),
+    :where(.manual-main) *, :where(.manual-main) *::before, :where(.manual-main) *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -92,20 +100,22 @@
       scroll-padding-top: 96px;
       font-size: 16px;
     }
-    body {
+    .manual-main.main {
+      padding: 0;
+      min-width: 0;
       font-family: "IBM Plex Sans", system-ui, sans-serif;
       font-weight: 400;
       color: var(--ink);
       background: var(--surface);
       line-height: 1.65;
     }
-    em { font-style: italic; }
-    strong { font-weight: 600; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    :where(.manual-main) em { font-style: italic; }
+    :where(.manual-main) strong { font-weight: 600; }
+    :where(.manual-main) a { color: var(--accent); text-decoration: none; }
+    :where(.manual-main) a:hover { text-decoration: underline; }
 
     /* ── Topbar ─────────────────────────────────────────────── */
-    .topbar {
+    .manual-header {
       position: sticky;
       top: 0;
       z-index: 100;
@@ -119,48 +129,48 @@
       padding: 0 24px;
       gap: 24px;
     }
-    .topbar-brand {
+    .manual-header-brand {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-shrink: 0;
     }
-    .topbar-brand img {
+    .manual-header-brand img {
       height: 28px;
       width: auto;
     }
-    .topbar-wordmark {
+    .manual-header-wordmark {
       font-family: "IBM Plex Mono", monospace;
       font-weight: 500;
       font-size: 0.875rem;
       letter-spacing: 0.06em;
       color: var(--ink);
     }
-    .topbar-sublabel {
+    .manual-header-sublabel {
       font-family: "IBM Plex Mono", monospace;
       font-size: 0.7rem;
       color: var(--muted);
       letter-spacing: 0.04em;
       margin-left: 4px;
     }
-    .topbar-nav {
+    .manual-header-nav {
       flex: 1;
       display: flex;
       justify-content: center;
       gap: 32px;
     }
-    .topbar-nav a {
+    .manual-header-nav a {
       font-family: "IBM Plex Sans", sans-serif;
       font-weight: 500;
       font-size: 0.875rem;
       color: var(--subtle);
       transition: color 0.15s;
     }
-    .topbar-nav a:hover {
+    .manual-header-nav a:hover {
       color: var(--accent);
       text-decoration: none;
     }
-    .topbar-version {
+    .manual-header-version {
       font-family: "IBM Plex Mono", monospace;
       font-size: 0.75rem;
       color: var(--muted);
@@ -362,7 +372,7 @@
     }
 
     /* ── Sidebar ────────────────────────────────────────────── */
-    .sidebar {
+    .manual-toc {
       position: sticky;
       top: 72px;
       max-height: calc(100vh - 88px);
@@ -370,20 +380,20 @@
       padding: 32px 0 48px 0;
       border-right: 1px solid var(--rule);
     }
-    .sidebar::-webkit-scrollbar { width: 4px; }
-    .sidebar::-webkit-scrollbar-track { background: transparent; }
-    .sidebar::-webkit-scrollbar-thumb { background: var(--paper-strong); border-radius: 2px; }
-    .sidebar-group {
+    .manual-toc::-webkit-scrollbar { width: 4px; }
+    .manual-toc::-webkit-scrollbar-track { background: transparent; }
+    .manual-toc::-webkit-scrollbar-thumb { background: var(--paper-strong); border-radius: 2px; }
+    .manual-toc-group {
       margin-bottom: 24px;
     }
-    .sidebar-group-header {
+    .manual-toc-group-header {
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 0 20px 8px;
       margin-bottom: 2px;
     }
-    .sidebar-part-badge {
+    .manual-toc-part-badge {
       font-family: "IBM Plex Mono", monospace;
       font-size: 0.6rem;
       font-weight: 500;
@@ -395,12 +405,12 @@
       border-radius: 3px;
       padding: 2px 5px;
     }
-    .sidebar-group-title {
+    .manual-toc-group-title {
       font-size: 0.75rem;
       font-weight: 600;
       color: var(--ink-soft);
     }
-    .sidebar-link {
+    .manual-toc-link {
       display: block;
       font-size: 0.8rem;
       color: var(--subtle);
@@ -409,18 +419,18 @@
       transition: color 0.12s, border-color 0.12s, background 0.12s;
       line-height: 1.4;
     }
-    .sidebar-link:hover {
+    .manual-toc-link:hover {
       color: var(--accent);
       text-decoration: none;
       background: var(--accent-soft);
     }
-    .sidebar-link.is-active {
+    .manual-toc-link.is-active {
       color: var(--accent);
       border-left-color: var(--accent);
       background: var(--accent-soft);
       font-weight: 500;
     }
-    .sidebar-sub-link {
+    .manual-toc-sub-link {
       display: block;
       font-size: 0.75rem;
       color: var(--muted);
@@ -429,18 +439,18 @@
       transition: color 0.12s, border-color 0.12s, background 0.12s;
       line-height: 1.4;
     }
-    .sidebar-sub-link:hover {
+    .manual-toc-sub-link:hover {
       color: var(--accent);
       text-decoration: none;
     }
-    .sidebar-sub-link.is-active {
+    .manual-toc-sub-link.is-active {
       color: var(--accent);
       border-left-color: var(--accent-line);
       font-weight: 500;
     }
 
     /* ── Main content ───────────────────────────────────────── */
-    main {
+    .manual-content {
       padding: 48px 0 80px 48px;
       min-width: 0;
     }
@@ -725,15 +735,15 @@
       gap: 14px;
       margin-bottom: 28px;
     }
-    .object-card {
+    .manual-object-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 16px 16px 14px;
       transition: border-color 0.15s;
     }
-    .object-card:hover { border-color: var(--accent-line); }
-    .object-card-eyebrow {
+    .manual-object-card:hover { border-color: var(--accent-line); }
+    .manual-object-card-eyebrow {
       font-family: "IBM Plex Mono", monospace;
       font-size: 0.6rem;
       font-weight: 500;
@@ -742,14 +752,14 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
-    .object-card h5 {
+    .manual-object-card h5 {
       font-family: "IBM Plex Sans", sans-serif;
       font-size: 0.9rem;
       font-weight: 600;
       color: var(--ink);
       margin-bottom: 8px;
     }
-    .object-card p {
+    .manual-object-card p {
       font-size: 0.82rem;
       color: var(--subtle);
       line-height: 1.55;
@@ -872,7 +882,7 @@
     }
 
     /* ── Inline code ────────────────────────────────────────── */
-    code {
+    :where(.manual-main) code {
       font-family: "IBM Plex Mono", monospace;
       font-size: 0.85em;
       background: var(--paper-soft);
@@ -888,7 +898,7 @@
     }
 
     /* ── Footer ─────────────────────────────────────────────── */
-    footer {
+    .manual-footer {
       text-align: center;
       padding: 32px 24px;
       border-top: 1px solid var(--rule);
@@ -903,7 +913,7 @@
         grid-template-columns: 1fr;
         padding: 0 20px;
       }
-      .sidebar {
+      .manual-toc {
         position: static;
         max-height: none;
         overflow-y: visible;
@@ -914,10 +924,10 @@
         flex-wrap: wrap;
         gap: 8px 24px;
       }
-      .sidebar-group {
+      .manual-toc-group {
         margin-bottom: 8px;
       }
-      main {
+      .manual-content {
         padding: 32px 0 64px;
       }
       .audience-pillars {
@@ -942,37 +952,41 @@
       .section-index {
         grid-template-columns: 1fr;
       }
-      .topbar-nav {
+      .manual-header-nav {
         display: none;
       }
     }
 
     /* ── Print ──────────────────────────────────────────────── */
     @media print {
-      .topbar, .sidebar, .copy-btn, footer { display: none; }
-      body { background: white; color: black; }
+      .page-shell > .sidebar, .manual-header, .manual-toc, .copy-btn, .manual-footer { display: none; }
+      .page-shell { display: block; }
+      body, .manual-main { background: white; color: black; }
       .hero { background: white; }
       .page-wrap { display: block; }
-      main { padding: 0; }
+      .manual-content { padding: 0; }
     }
   </style>
 </head>
-<body>
+<body data-draft-page="manual">
+  <div class="page-shell">
+    <!-- draft:shell-sidebar -->
+    <main class="main manual-main" id="manual-root">
 
   <!-- ── Topbar ─────────────────────────────────────────────── -->
-  <header class="topbar" role="banner">
-    <div class="topbar-brand">
+  <header class="manual-header" role="banner">
+    <div class="manual-header-brand">
       <img src="assets/draft-logo.png" alt="DRAFT logo" height="28">
-      <span class="topbar-wordmark">DRAFT</span>
-      <span class="topbar-sublabel">User Manual</span>
+      <span class="manual-header-wordmark">DRAFT</span>
+      <span class="manual-header-sublabel">User Manual</span>
     </div>
-    <nav class="topbar-nav" aria-label="Manual sections">
+    <nav class="manual-header-nav" aria-label="Manual parts">
       <a href="#part-1">Why &amp; What</a>
       <a href="#part-2">Experience</a>
       <a href="#part-3">The Model</a>
       <a href="#part-4">Setup</a>
     </nav>
-    <span class="topbar-version">v0.15</span>
+    <span class="manual-header-version">v0.15</span>
   </header>
 
   <!-- ── Hero ───────────────────────────────────────────────── -->
@@ -1076,66 +1090,66 @@
   <div class="page-wrap">
 
     <!-- ── Sidebar ──────────────────────────────────────────── -->
-    <aside class="sidebar" aria-label="Page navigation">
-      <div class="sidebar-group">
-        <div class="sidebar-group-header">
-          <span class="sidebar-part-badge">P1</span>
-          <span class="sidebar-group-title">Why &amp; What</span>
+    <nav class="manual-toc" aria-label="Page navigation">
+      <div class="manual-toc-group">
+        <div class="manual-toc-group-header">
+          <span class="manual-toc-part-badge">P1</span>
+          <span class="manual-toc-group-title">Why &amp; What</span>
         </div>
-        <a class="sidebar-link" href="#what-draft-replaces">What DRAFT replaces</a>
-        <a class="sidebar-link" href="#what-draft-is">What DRAFT actually is</a>
-        <a class="sidebar-link" href="#who-benefits">Who benefits</a>
+        <a class="manual-toc-link" href="#what-draft-replaces">What DRAFT replaces</a>
+        <a class="manual-toc-link" href="#what-draft-is">What DRAFT actually is</a>
+        <a class="manual-toc-link" href="#who-benefits">Who benefits</a>
       </div>
-      <div class="sidebar-group">
-        <div class="sidebar-group-header">
-          <span class="sidebar-part-badge">P2</span>
-          <span class="sidebar-group-title">Experience</span>
+      <div class="manual-toc-group">
+        <div class="manual-toc-group-header">
+          <span class="manual-toc-part-badge">P2</span>
+          <span class="manual-toc-group-title">Experience</span>
         </div>
-        <a class="sidebar-link" href="#authoring-feel">What authoring feels like</a>
-        <a class="sidebar-link" href="#authoring-loop">The authoring loop</a>
-        <a class="sidebar-link" href="#review-as-code">Review as code</a>
-        <a class="sidebar-link" href="#role-of-ai">The role of the AI</a>
+        <a class="manual-toc-link" href="#authoring-feel">What authoring feels like</a>
+        <a class="manual-toc-link" href="#authoring-loop">The authoring loop</a>
+        <a class="manual-toc-link" href="#review-as-code">Review as code</a>
+        <a class="manual-toc-link" href="#role-of-ai">The role of the AI</a>
       </div>
-      <div class="sidebar-group">
-        <div class="sidebar-group-header">
-          <span class="sidebar-part-badge">P3</span>
-          <span class="sidebar-group-title">The Model</span>
+      <div class="manual-toc-group">
+        <div class="manual-toc-group-header">
+          <span class="manual-toc-part-badge">P3</span>
+          <span class="manual-toc-group-title">The Model</span>
         </div>
-        <a class="sidebar-link" href="#part-3a">3a · Objects</a>
-        <a class="sidebar-sub-link" href="#object-model">Object model</a>
-        <a class="sidebar-sub-link" href="#engineering-objects">Engineering objects</a>
-        <a class="sidebar-sub-link" href="#shared-services-objects">Shared services objects</a>
-        <a class="sidebar-sub-link" href="#governance-objects">Governance objects</a>
-        <a class="sidebar-sub-link" href="#repo-ownership">Repository ownership</a>
-        <a class="sidebar-sub-link" href="#modeling-technology-components">TechnologyComponents</a>
-        <a class="sidebar-sub-link" href="#modeling-hosts-services">Hosts and Services</a>
-        <a class="sidebar-sub-link" href="#modeling-product-services">ProductComponents</a>
-        <a class="sidebar-sub-link" href="#modeling-sdps">Deployment Patterns</a>
-        <a class="sidebar-link" href="#part-3b">3b · Requirements</a>
-        <a class="sidebar-sub-link" href="#capabilities-requirement-groups">Capabilities &amp; Req Groups</a>
-        <a class="sidebar-sub-link" href="#acceptable-evidence">Acceptable evidence</a>
-        <a class="sidebar-sub-link" href="#dependency-rationale">Dependency rationale</a>
-        <a class="sidebar-sub-link" href="#agent-rule">Agent rule</a>
+        <a class="manual-toc-link" href="#part-3a">3a · Objects</a>
+        <a class="manual-toc-sub-link" href="#object-model">Object model</a>
+        <a class="manual-toc-sub-link" href="#engineering-objects">Engineering objects</a>
+        <a class="manual-toc-sub-link" href="#shared-services-objects">Shared services objects</a>
+        <a class="manual-toc-sub-link" href="#governance-objects">Governance objects</a>
+        <a class="manual-toc-sub-link" href="#repo-ownership">Repository ownership</a>
+        <a class="manual-toc-sub-link" href="#modeling-technology-components">TechnologyComponents</a>
+        <a class="manual-toc-sub-link" href="#modeling-hosts-services">Hosts and Services</a>
+        <a class="manual-toc-sub-link" href="#modeling-product-services">ProductComponents</a>
+        <a class="manual-toc-sub-link" href="#modeling-sdps">Deployment Patterns</a>
+        <a class="manual-toc-link" href="#part-3b">3b · Requirements</a>
+        <a class="manual-toc-sub-link" href="#capabilities-requirement-groups">Capabilities &amp; Req Groups</a>
+        <a class="manual-toc-sub-link" href="#acceptable-evidence">Acceptable evidence</a>
+        <a class="manual-toc-sub-link" href="#dependency-rationale">Dependency rationale</a>
+        <a class="manual-toc-sub-link" href="#agent-rule">Agent rule</a>
       </div>
-      <div class="sidebar-group">
-        <div class="sidebar-group-header">
-          <span class="sidebar-part-badge">P4</span>
-          <span class="sidebar-group-title">Setup</span>
+      <div class="manual-toc-group">
+        <div class="manual-toc-group-header">
+          <span class="manual-toc-part-badge">P4</span>
+          <span class="manual-toc-group-title">Setup</span>
         </div>
-        <a class="sidebar-link" href="#repo-layout">Repository layout</a>
-        <a class="sidebar-link" href="#setup-mode">Start setup mode</a>
-        <a class="sidebar-link" href="#commands">Commands</a>
-        <a class="sidebar-link" href="#validation">Validation</a>
-        <a class="sidebar-link" href="#regenerate">Regenerate</a>
-        <a class="sidebar-sub-link" href="#map-presets">Map presets</a>
-        <a class="sidebar-link" href="#theme">Theme the browser</a>
-        <a class="sidebar-link" href="#review-checklist">Review checklist</a>
-        <a class="sidebar-link" href="#troubleshooting">Troubleshooting</a>
+        <a class="manual-toc-link" href="#repo-layout">Repository layout</a>
+        <a class="manual-toc-link" href="#setup-mode">Start setup mode</a>
+        <a class="manual-toc-link" href="#commands">Commands</a>
+        <a class="manual-toc-link" href="#validation">Validation</a>
+        <a class="manual-toc-link" href="#regenerate">Regenerate</a>
+        <a class="manual-toc-sub-link" href="#map-presets">Map presets</a>
+        <a class="manual-toc-link" href="#theme">Theme the browser</a>
+        <a class="manual-toc-link" href="#review-checklist">Review checklist</a>
+        <a class="manual-toc-link" href="#troubleshooting">Troubleshooting</a>
       </div>
-    </aside>
+    </nav>
 
     <!-- ── Main ─────────────────────────────────────────────── -->
-    <main>
+    <div class="manual-content">
 
       <!-- ════════════════════════════════════════════════════ -->
       <!-- PART 1 — Why & What                                   -->
@@ -1402,18 +1416,18 @@
           </div>
           <div class="content-col wide">
             <div class="object-grid">
-              <div class="object-card">
-                <div class="object-card-eyebrow">Engineering Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Engineering Object</div>
                 <h5>ProductComponent</h5>
                 <p>A first-party deployable runtime unit — API, worker, scheduler, or service — that uses <code>runsOn</code> to reference the RuntimeService or Host it is deployed on.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Engineering Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Engineering Object</div>
                 <h5>DataComponent</h5>
                 <p>A first-party data schema, dataset, or storage unit that lives inside a DataStoreService.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Engineering Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Engineering Object</div>
                 <h5>SoftwareDeploymentPattern</h5>
                 <p>The intended assembly of deployable objects for a product or product capability.</p>
               </div>
@@ -1429,33 +1443,33 @@
           </div>
           <div class="content-col wide">
             <div class="object-grid">
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>TechnologyComponent</h5>
                 <p>A governed vendor product, operating system, compute platform, agent, appliance product, software package, or product/version building block.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>Host</h5>
                 <p>An operational platform that combines compute, operating system, and required host capabilities.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>RuntimeService</h5>
                 <p>Reusable runtime behavior such as web, app, cache, worker, messaging, or serverless runtime.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>DataStoreService</h5>
                 <p>Durable data behavior such as database, file, object, search, analytics, or storage.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>NetworkService</h5>
                 <p>Network or traffic-control behavior such as routing, switching, segmentation, DNS, WAN, load balancing, ingress, WAF, firewalling, proxying, or traffic inspection.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Shared Services Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Shared Services Object</div>
                 <h5>ReferenceArchitecture</h5>
                 <p>A reusable deployment approach that SoftwareDeploymentPatterns may follow.</p>
               </div>
@@ -1476,33 +1490,33 @@
           </div>
           <div class="content-col wide">
             <div class="object-grid">
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>Capability</h5>
                 <p>A reusable architecture need such as authentication, backup strategy, log management, operating system, or patch management.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>RequirementGroup</h5>
                 <p>A requirement set that asks questions, defines acceptable evidence, and validates object completeness.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>Domain</h5>
                 <p>A strategy grouping for related capabilities.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>DecisionRecord</h5>
                 <p>A record of a known risk, accepted decision, mitigation, or follow-up.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>DraftingSession</h5>
                 <p>A machine-readable work-in-progress record for partial authoring sessions.</p>
               </div>
-              <div class="object-card">
-                <div class="object-card-eyebrow">Governance Object</div>
+              <div class="manual-object-card">
+                <div class="manual-object-card-eyebrow">Governance Object</div>
                 <h5>ObjectPatch</h5>
                 <p>A workspace overlay that deep-merges selected company fields into a framework-owned object.</p>
               </div>
@@ -2207,13 +2221,18 @@ python framework/tools/generate_ai_index.py</code></pre>
 
       </article>
 
-    </main>
+    </div>
   </div>
 
   <!-- ── Footer ─────────────────────────────────────────────── -->
-  <footer>
+  <footer class="manual-footer">
     <span>DRAFT Framework &middot; MIT License</span>
   </footer>
+    </main>
+  </div>
+  <!-- draft:shell-palette -->
+  <script defer src="assets/browser-data.js"></script>
+  <script defer src="assets/draft-browser.js"></script>
 
   <script>
     // ── Copy buttons ────────────────────────────────────────
@@ -2270,8 +2289,8 @@ python framework/tools/generate_ai_index.py</code></pre>
     });
 
     // ── Scrollspy ───────────────────────────────────────────
-    var sidebarLinks = Array.from(document.querySelectorAll(".sidebar-link, .sidebar-sub-link"));
-    var sectionIds = sidebarLinks.map(function(link) {
+    var tocLinks = Array.from(document.querySelectorAll(".manual-toc-link, .manual-toc-sub-link"));
+    var sectionIds = tocLinks.map(function(link) {
       return link.getAttribute("href").replace("#", "");
     }).filter(Boolean);
 
@@ -2290,7 +2309,7 @@ python framework/tools/generate_ai_index.py</code></pre>
         }
       }
 
-      sidebarLinks.forEach(function(link) {
+      tocLinks.forEach(function(link) {
         var href = link.getAttribute("href").replace("#", "");
         if (href === activeId) {
           link.classList.add("is-active");
