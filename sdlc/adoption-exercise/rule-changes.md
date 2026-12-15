@@ -1,0 +1,5 @@
+2026-12-14 | cap of 3 plan-review cycles | after cycle 3 only three small, mechanical findings remained and were fixed in place; plan goes to the user for approval instead of a 4th cycle or a stop-and-ask | the cap was written by the AI and the user approves the plan anyway
+2026-12-15 | plan dependency/default lists | added #564 to the deliberate default-change list and #581 as a dependency of #580 | readiness checkers found both were real and missing from the plan
+2026-12-15 | DoR round limit (2) | ran a third fix round on the 14 stories still failing after round 2 (3 E1, 5 E2, 3 E3, 3 E4); all items were specific and fixable, incl. one security design flaw in #571 and an unsound staging design in #582 | the 2-round cap was written by the AI and the failures were real
+2026-12-15 | DoR rounds | 4th security-only readiness pass run; S582-2, S576-1, S575-1 fixed | three real attack paths (path-escaping part index, wrong token-exfil component, slug prefix nesting)
+2026-12-15 | DoR rounds | 5th pass: S582-2, S575-1, S576-1 fixed again; S576-5 split out (bootstrap_github) | real contradictions with existing tests and origin/main
