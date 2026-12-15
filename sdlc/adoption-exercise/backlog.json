@@ -298,7 +298,7 @@
     "Reuse discover_product.local_paths, signals_for, SKIP_DIRS and SIGNALS to find services (one per Dockerfile / compose service / package manifest directory); name = directory name humanized via discover_product.humanize",
     "Skeleton .draft/sdp.yaml built from the shape in templates/sdp-manifest.yaml.tmpl and what sdp_sync accepts, one entry per detected service; everything it cannot detect is an angle placeholder such as <TODO: owning team> so validation rejects it (S549-2 rule) until filled",
     "Never overwrites an existing .draft/sdp.yaml (reports 'already exists, left unchanged'); --dry-run writes nothing and prints each path it would write",
-    "Sample repository fixture with three services built in a temp dir by the test (no checked-in Frontline names): api (Dockerfile + package.json), worker (pyproject.toml), web (Dockerfile)",
+    "Sample repository fixture with three services built in a temp dir by the test (no checked-in organization-specific names): api (Dockerfile + package.json), worker (pyproject.toml), web (Dockerfile)",
     "CHANGELOG Unreleased",
     "Add framework/tools/init_product.py to the hard-coded MODULES list in tests/test_python_floor.py (parsed as Python 3.9) so the module is covered by the floor test"
    ],
