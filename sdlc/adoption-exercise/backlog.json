@@ -3861,7 +3861,8 @@
     "Correlation id rule: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ (leading alphanumeric, 1 to 64 chars), no '..', no trailing '.', no '.lock' suffix; checked before any git operation",
     "Part index must be a real int (bool and float rejected) with 0 <= index < total, and total <= MAX_PARTS = 1000; the filename is built only from int(index) as parts/<int>.json; anything else is rejected before any git operation",
     "A part with an existing index and different content is rejected; identical content is idempotent; fetch, rebase and push retry on non-fast-forward (bounded)",
-    "No workflow change: the receiver template already has top-level permissions contents: write and pull-requests: write (asserted by tests/test_sdp_sync_templates.py); docs state the rationale that those existing permissions cover pushing draft-sync-staging/* branches"
+    "No workflow change: the receiver template already has top-level permissions contents: write and pull-requests: write (asserted by tests/test_sdp_sync_templates.py); docs gain the exact heading '### Staging branches' in framework/docs/decentralized-sdp-setup.md with the required sentence 'Staging branches are pushed with the receiver\\'s existing contents: write permission and are not covered by the draft-sync/** ruleset.'",
+    "Keep the module minimal (size is at the limit)"
    ],
    "out_of_scope": [
     "wiring into receive, isolation tests across products and explicit outcome (S582-3)",
@@ -3908,7 +3909,7 @@
     {
      "given": "the receiver template",
      "when": "the existing template test runs",
-     "then": "permissions remain exactly contents: write and pull-requests: write, nothing wider, and a test greps framework/docs/decentralized-sdp-setup.md for the staging-branch rationale heading and text",
+     "then": "permissions remain exactly contents: write and pull-requests: write, nothing wider, and a test asserts the docs contain the heading '### Staging branches' and the required sentence",
      "issue_criterion": "Receiver verifies integrity and identity. (permissions unchanged and documented)"
     }
    ],
@@ -3925,7 +3926,7 @@
     "S582-1"
    ],
    "test_plan": "python -m unittest tests.test_sdp_sync_staging tests.test_sdp_sync_templates; full: python -m unittest discover -s tests; python3 framework/tools/generate_ai_index.py && git diff --exit-code AI_INDEX.md",
-   "security_impact": "Uses the existing contents: write receiver permission (unchanged) to push staging branches: branch key from the verified claim repository_id or registration pin, full refs/heads path to git, strict correlation-id and integer-only index with a 1000-part cap, create-only identity record, no overwrite. Not reachable from receive until S582-3.",
+   "security_impact": "Uses the existing contents: write receiver permission (unchanged). Honest limits: Ruleset C (bootstrap_rulesets.py SYNC_BRANCHES = refs/heads/draft-sync/**) does not match draft-sync-staging/*, so staging branches have NO branch protection; anyone with contents: write on the central repo can rewrite parts and identity.json, and create-only identity.json is enforced by this module, not by GitHub. Therefore S582-3 and S582-5 must re-verify identity and tree integrity (manifest hashes) at assembly/apply time and never trust the branch. Mitigations here: branch key from the verified claim repository_id or registration pin, full refs/heads path to git, strict correlation-id and integer-only index with a 1000-part cap, no overwrite. Not reachable from receive until S582-3.",
    "deploy_point": false,
    "rollback": "revert the PR; no staging branches exist on main because receive is not wired",
    "size_estimate_lines": 385,
@@ -3942,7 +3943,8 @@
     "Reject a part when identity.json on an existing branch names a different identity",
     "A complete set stores an explicit 'staged, apply not available' outcome (await-result ends with a clear message) until S582-5",
     "PR text notes: orphan staging branches can accumulate between this story and S582-4 (sweep) unless they merge back to back, so merge them consecutively",
-    "format/1 path unchanged"
+    "format/1 path unchanged",
+    "Staging branches are unprotected (outside Ruleset C): before reporting a set complete, re-read identity.json and every part from the branch tree and re-check them against the verified identity; never trust the branch"
    ],
    "out_of_scope": [
     "claim marker and sweep (S582-4)",
@@ -4047,7 +4049,8 @@
     "Run check_ownership and check_references on the merged set, then the existing apply path",
     "Large synthetic fixture generator (invented names) and 300-object test",
     "Docs for opt-in DRAFT_SYNC_SPLIT",
-    "Replaces the 'staged, apply not available' outcome from S582-2 with the real apply outcome; apply path stays under the global draft-sdp-sync group"
+    "Replaces the 'staged, apply not available' outcome from S582-2 with the real apply outcome; apply path stays under the global draft-sdp-sync group",
+    "Re-verify identity.json against the claim and every part's sha256 against the manifest at apply time, since the staging branch has no branch protection"
    ],
    "out_of_scope": [
     "new transports"
@@ -4103,8 +4106,11 @@
     "Rejected: a system without external: true, with external: false, or without the prefix; a uid already owned by the central catalog or another product (existing uid_owners)",
     "Update the PRODUCT_OWNED_TYPES comment and docs",
     "Dependency on the earlier sync stories exists only to serialise edits to sdp_sync.py (and shared templates/docs), not for functional reasons.",
-    "Ownership by longest prefix: known slugs = product cache folder names, legacy flat-file stems (<slug>.yaml, as uid_owners does with removesuffix('.yaml')), plus the syncing product's own slug (the central catalog contributes none). The match is on the lowercased system name because product_slug lowercases (names need not be lowercase). For a system name, the owning slug is the LONGEST known slug S such that the lowercased name starts with '<S>-ext-'; accept only if that owner is the syncing product, else reject",
-    "Documented order behavior: if the longer-slug product has not synced yet, it is not known and the name is accepted; once that product syncs, the name belongs to it, so the later sync of the shorter-slug product hard-fails until it renames the system (its own uid is skipped by uid_owners, so uid ownership does not keep the claim)"
+    "Ownership by longest prefix: known slugs = product cache folder names, plus the syncing product's own slug (the central catalog contributes none). The match is on the lowercased system name because product_slug lowercases (names need not be lowercase). For a system name, the owning slug is the LONGEST known slug S such that the lowercased name starts with '<S>-ext-'; accept only if that owner is the syncing product, else reject",
+    "Documented order behavior: if the longer-slug product has not synced yet, it is not known and the name is accepted; once that product syncs, the name belongs to it, so the later sync of the shorter-slug product hard-fails until it renames the system (its own uid is skipped by uid_owners, so uid ownership does not keep the claim)",
+    "Legacy flat files are NOT known slugs: legacy_flat_file is repository.replace('/', '_') + '.yaml' (one underscore, original case) and cannot be converted back to a slug, and a legacy-only product predates systems so cannot own an -ext- namespace",
+    "Both enforcement points change: the early file check at sdp_sync.py ~176 and check_ownership ~578 share PRODUCT_OWNED_TYPES; system is allowed only as external (S575-1 rule) at both",
+    "Guide text: tests/test_sdp_sync_docs.py requires 'system' in the guide, so the guide text and that test are updated together"
    ],
    "out_of_scope": [
     "reference-by-existing-system lookup (S575-2)"
@@ -4159,10 +4165,10 @@
      "issue_criterion": "Attempting to alter another product's system is rejected. (order, later sync hard-fails)"
     },
     {
-     "given": "a mixed-case system name 'O__R-Ext-Foo-ext-Idp' and a legacy flat-file product stem",
+     "given": "a mixed-case system name 'O__R-Ext-Foo-ext-Idp' and a cache folder 'o__r-ext-foo'",
      "when": "sync runs",
-     "then": "the prefix match is made on the lowercased name and legacy stems count as known slugs",
-     "issue_criterion": "Attempting to alter another product's system is rejected. (case and legacy stems)"
+     "then": "the prefix match is made on the lowercased name and it belongs to 'o__r-ext-foo'; a legacy flat file 'o__r-ext-foo.yaml' is not treated as a known slug",
+     "issue_criterion": "Attempting to alter another product's system is rejected. (case; legacy files ignored)"
     }
    ],
    "files": [
@@ -4171,6 +4177,7 @@
     "tests/test_sdp_sync_acceptance.py",
     "framework/docs/decentralized-sdp-setup.md",
     "AI_INDEX.md",
+    "tests/test_sdp_sync_docs.py",
     "CHANGELOG.md"
    ],
    "depends_on": [
@@ -4242,7 +4249,10 @@
     "Transport protocol in framework/tools/sync_transport.py with GitHubTransport as default",
     "Non-https bases are refused unless the explicit test-only env flag DRAFT_ALLOW_INSECURE_TEST_BASE=1 is set; no workflow template sets it and a template test asserts the string is absent from templates/github/*",
     "Dependency on earlier sync stories exists only to serialise edits to sdp_sync.py (and shared templates/docs), not for functional reasons.",
-    "resolve_api_base(env, cli_arg) returns an API base URL from central env, a central variable or --api-base only, never payload fields or the product's sdp.yaml; used by receive, publish and report. Mechanism (option b): sdp_sync.subprocess_runner(cwd, env=None) gains an optional env passed to subprocess.run; for a non-github.com base the runner env sets GH_HOST=<host> and GH_ENTERPRISE_TOKEN copied from the receiver's GH_TOKEN (gh reads GH_ENTERPRISE_TOKEN, not GH_TOKEN, for a non-github.com host); the token is never logged; the receiver workflow passes the central DRAFT_API_BASE variable through env (receiver template listed in files). For github_contents_fetcher the base is passed as api=. Tests patch subprocess.run and assert the env/args it receives (not a fake Runner, whose signature takes argv only)"
+    "resolve_api_base(env, cli_arg) returns an API base URL from central env, a central variable or --api-base only, never payload fields or the product's sdp.yaml; used by receive, publish and report. Mechanism (option b): sdp_sync.subprocess_runner(cwd, env=None) gains an optional env passed to subprocess.run. For the default base github.com, env stays None and behaviour is byte-for-byte unchanged. For a non-github.com base the env is dict(os.environ) plus GH_HOST=<host> and GH_ENTERPRISE_TOKEN copied from the receiver's GH_TOKEN (gh reads GH_ENTERPRISE_TOKEN, not GH_TOKEN, for a non-github.com host); the token is never logged; the receiver workflow passes the central DRAFT_API_BASE variable through env (receiver template listed in files). For github_contents_fetcher the base is passed as api=. Tests patch subprocess.run and assert the env/args it receives (not a fake Runner, whose signature takes argv only)",
+    "resolve_api_base lives in framework/tools/sync_transport.py (no yaml or validate imports) so bootstrap_github.py can import it later",
+    "Templates read DRAFT_API_BASE as a repository variable (vars.DRAFT_API_BASE passed through env): add it to the expected names in tests/test_sdp_sync_docs.py::test_every_secret_and_variable_the_templates_read_is_documented and document `DRAFT_API_BASE` (backticked) in framework/docs/decentralized-sdp-setup.md",
+    "Generalise PR URL parsing: _PR_URL (sdp_sync.py ~739) and the html_url fallback (~1337) take the host from resolve_api_base (github.com stays the default pattern) so publish works against an enterprise host; test with a fake enterprise host. Contingency: if this pushes the story past 400 lines, move it to a new story S576-6 and drop the 'publish enterprise' claim from this one"
    ],
    "out_of_scope": [
     "second adapter"
@@ -4250,7 +4260,7 @@
    "acceptance": [
     {
      "given": "DRAFT_API_BASE set to an enterprise URL",
-     "when": "a fake server test runs pack/await and the template tests inspect both senders",
+     "when": "a fake server test runs await and the template tests inspect both senders",
      "then": "API requests and both dispatches go to that base (API-call half of the criterion)",
      "issue_criterion": "The API base URL is configurable for an enterprise server. (API calls)"
     },
@@ -4283,6 +4293,12 @@
      "when": "publish and report run with subprocess.run patched",
      "then": "the env passed to subprocess.run has GH_HOST set to that host and GH_ENTERPRISE_TOKEN set from GH_TOKEN",
      "issue_criterion": "The API base URL is configurable for an enterprise server. (API half)"
+    },
+    {
+     "given": "an enterprise host and gh printing https://ghe.example/o/r/pull/7",
+     "when": "publish runs with subprocess.run patched",
+     "then": "the PR number is parsed and the fallback URL uses the enterprise host",
+     "issue_criterion": "The API base URL is configurable for an enterprise server. (publish PR URL)"
     }
    ],
    "files": [
@@ -4296,6 +4312,7 @@
     "tests/test_python_floor.py",
     "AI_INDEX.md",
     "templates/github/product-repo-sync.yml.tmpl",
+    "tests/test_sdp_sync_docs.py",
     "CHANGELOG.md"
    ],
    "depends_on": [
@@ -4306,7 +4323,7 @@
    "security_impact": "Sender-side await-result and dispatch send the central App token to a base from the product's own env/variable; accepted because the product already holds that token. Receiver-side sdp_sync.py publish and report (gh calls via GH_HOST) take the base only from central env, a central variable or --api-base, never from payload or sdp.yaml. https enforced; test-only flag absent from templates. Only API calls are configurable; OIDC issuer stays github.com until S576-2. For a non-github.com host the receiver maps GH_TOKEN to GH_ENTERPRISE_TOKEN in the gh subprocess env only; it is not logged and is sent only to the central host.",
    "deploy_point": false,
    "rollback": "revert the PR; nothing non-revertible",
-   "size_estimate_lines": 330,
+   "size_estimate_lines": 375,
    "closes_issue": false
   },
   {
@@ -4316,8 +4333,9 @@
    "title": "bootstrap_github.py honours the central API base",
    "outcome": "The bootstrap client uses resolve_api_base instead of a hard-coded https://api.github.com.",
    "in_scope": [
-    "GhClient default api_url becomes resolve_api_base(os.environ) (central env/variable only), so bootstrap_preflight.py, bootstrap_table.py and discover_product.py, which call GhClient() or GhClient(run=run), need no edits",
-    "gh calls: bootstrap subprocess_runner(args, input=None) resolves the base at call time and, for a non-github.com host, passes env with GH_HOST and GH_ENTERPRISE_TOKEN (copied from GH_TOKEN) to subprocess.run; api() and set_secret() both go through it. The bootstrap Runner signature run(args, input=...) differs from sdp_sync's and is not changed",
+    "GhClient.__init__ takes api_url: Optional[str] = None and resolves it in __init__ via resolve_api_base(os.environ) (a None sentinel, not an import-time default); bootstrap_preflight.py, bootstrap_table.py and discover_product.py need no edits",
+    "resolve_api_base is imported from framework/tools/sync_transport.py (bootstrap_github.py must not import sdp_sync, which needs yaml and validate; tests/bootstrap_fakes.py already puts framework/tools on sys.path)",
+    "gh calls: the bootstrap subprocess_runner(args, input=None) is the ONLY place GH_HOST/GH_ENTERPRISE_TOKEN are set: for a non-github.com base it passes dict(os.environ) plus those two to subprocess.run (default base: env None, unchanged). An explicit api_url argument applies to app_api only, documented so the two cannot be mistaken to agree",
     "app_api() uses api_url via urllib and is tested with opener injection",
     "No --api-base CLI flag is added (env/variable only), so bootstrap_table.py is not edited",
     "Same https enforcement and test-only flag rule as S576-1",
@@ -4329,7 +4347,7 @@
    "acceptance": [
     {
      "given": "DRAFT_API_BASE set to an enterprise URL",
-     "when": "GhClient.api and set_secret run with subprocess.run patched (setup: Recorder in tests/test_bootstrap_github.py)",
+     "when": "GhClient.api and set_secret run with subprocess.run patched (setup: a NEW recorder class in tests/test_bootstrap_github.py taking (*args, **kwargs) and capturing env, installed with mock.patch('subprocess.run'); the existing Recorder is a Runner fake with (args, input=None) and cannot stand in for subprocess.run)",
      "then": "the env passed has GH_HOST and GH_ENTERPRISE_TOKEN",
      "issue_criterion": "The API base URL is configurable for an enterprise server. (bootstrap gh calls)"
     },
@@ -4356,7 +4374,7 @@
    "depends_on": [
     "S576-1"
    ],
-   "test_plan": "python -m unittest tests.test_bootstrap_github (Recorder + patched subprocess.run + opener injection; tests/bootstrap_fakes.py replaces the whole client and is not used); python3 framework/tools/generate_ai_index.py && git diff --exit-code AI_INDEX.md",
+   "test_plan": "python -m unittest tests.test_bootstrap_github (new (*args, **kwargs) recorder + mock.patch('subprocess.run') + opener injection; tests/bootstrap_fakes.py replaces the whole client and is not used); python3 framework/tools/generate_ai_index.py && git diff --exit-code AI_INDEX.md",
    "security_impact": "Token is sent only to a base from central config; https enforced; no new trust input.",
    "deploy_point": false,
    "rollback": "revert the PR",
