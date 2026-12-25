@@ -5518,10 +5518,155 @@ def extract_referenced_uids(data: Any, refs: set[str]) -> None:
             extract_referenced_uids(item, refs)
 
 
+
+# ---------------------------------------------------------------------------
+# One-time framework source migration (repository transfer)
+#
+# The framework repository moved from getdraft/draftsman to BeerCanLabs/draftsman.
+# GitHub redirects the old URL, but an adopting drafting table should record the
+# new location directly. The update workflow prefers .draft/framework.lock's
+# source over its own DRAFT_FRAMEWORK_SOURCE, and it writes the lock source back
+# from the URL it just fetched, so an existing drafting table keeps the old URL
+# until something rewrites it. The update workflow runs this freshly vendored
+# validate.py after refreshing the framework, so the rewrite lives here.
+#
+# The rewrite triggers only when the lock source is exactly the old URL (an
+# optional trailing slash is accepted). Forks, mirrors and any other source are
+# left untouched. It is idempotent: once the lock names the new URL it does
+# nothing. Only .draft/framework.lock and .draft/workspace.yaml are staged for
+# the update commit. The adopter's own .github/workflows/draft-framework-update.yml
+# is rewritten on disk but deliberately not staged: the update workflows push
+# with the default GITHUB_TOKEN, which GitHub refuses for commits that change a
+# workflow file, and neither existing adopter workflow stages that file anyway.
+# ---------------------------------------------------------------------------
+
+LEGACY_FRAMEWORK_SOURCES = (
+    "https://github.com/getdraft/draftsman.git",
+    "https://github.com/getdraft/draftsman.git/",
+)
+MIGRATED_FRAMEWORK_SOURCE = "https://github.com/BeerCanLabs/draftsman.git"
+_LEGACY_SOURCE_TEXT_RE = re.compile(
+    r"https://github\.com/getdraft/draftsman\.git/?(?![A-Za-z0-9._/-])"
+)
+_FRAMEWORK_SOURCE_LINE_RE = re.compile(
+    r"^(?P<indent>\s+)source:\s*(?P<quote>['\"]?)(?P<value>[^'\"\s]+)(?P=quote)\s*(?:#.*)?$"
+)
+
+
+def _is_legacy_framework_source(value: Any) -> bool:
+    return isinstance(value, str) and value.strip() in LEGACY_FRAMEWORK_SOURCES
+
+
+def _framework_source_from_yaml(path: Path) -> Any:
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(loaded, dict):
+        return None
+    framework = loaded.get("framework")
+    if not isinstance(framework, dict):
+        return None
+    return framework.get("source")
+
+
+def _rewrite_lock_source(path: Path) -> bool:
+    """Replace the framework.source value in framework.lock, preserving formatting."""
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    in_framework = False
+    changed = False
+    for index, line in enumerate(lines):
+        stripped = line.rstrip("\r\n")
+        if stripped and not stripped[0].isspace():
+            in_framework = stripped.split("#", 1)[0].strip() == "framework:"
+            continue
+        if not in_framework:
+            continue
+        match = _FRAMEWORK_SOURCE_LINE_RE.match(stripped)
+        if match and match.group("value") in LEGACY_FRAMEWORK_SOURCES:
+            start, end = match.span("value")
+            newline = line[len(stripped):]
+            lines[index] = stripped[:start] + MIGRATED_FRAMEWORK_SOURCE + stripped[end:] + newline
+            changed = True
+    if changed:
+        path.write_text("".join(lines), encoding="utf-8")
+    return changed
+
+
+def _rewrite_legacy_source_text(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    new_text = _LEGACY_SOURCE_TEXT_RE.sub(MIGRATED_FRAMEWORK_SOURCE, text)
+    if new_text == text:
+        return False
+    path.write_text(new_text, encoding="utf-8")
+    return True
+
+
+def _stage_for_update_commit(workspace_root: Path, paths: list[Path]) -> None:
+    """Stage migrated files so the update workflow's commit (which runs git add on a
+    fixed list that omits .draft/workspace.yaml) still carries them. Best effort."""
+    import subprocess
+
+    if not paths:
+        return
+    try:
+        inside = subprocess.run(
+            ["git", "-C", str(workspace_root), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, check=False,
+        )
+        if inside.returncode != 0 or inside.stdout.strip() != "true":
+            return
+        subprocess.run(
+            ["git", "-C", str(workspace_root), "add", "--", *[str(p) for p in paths]],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return
+
+
+def migrate_legacy_framework_source(workspace_root: Path) -> list[Path]:
+    """Point a drafting table that still records the pre-transfer framework URL at
+    BeerCanLabs/draftsman. Returns the files changed (empty when nothing applied)."""
+    workspace_root = Path(workspace_root)
+    lock_path = workspace_root / ".draft" / "framework.lock"
+    if not lock_path.is_file():
+        return []
+    if not _is_legacy_framework_source(_framework_source_from_yaml(lock_path)):
+        return []
+
+    changed: list[Path] = []
+    staged: list[Path] = []
+    if _rewrite_lock_source(lock_path):
+        changed.append(lock_path)
+        staged.append(lock_path)
+
+    workspace_config = workspace_root / ".draft" / "workspace.yaml"
+    if workspace_config.is_file() and _is_legacy_framework_source(_framework_source_from_yaml(workspace_config)):
+        if _rewrite_legacy_source_text(workspace_config):
+            changed.append(workspace_config)
+            staged.append(workspace_config)
+
+    workflow = workspace_root / ".github" / "workflows" / "draft-framework-update.yml"
+    if _rewrite_legacy_source_text(workflow):
+        changed.append(workflow)
+
+    _stage_for_update_commit(workspace_root, staged)
+    return changed
+
 def main(argv: list[str] | None = None) -> int:
 
     args = parse_args(argv or sys.argv[1:])
     workspace_root = args.workspace.resolve()
+    try:
+        migrate_legacy_framework_source(workspace_root)
+    except Exception:  # noqa: BLE001
+        # The one-time source migration must never break validation.
+        pass
 
     files = discover_workspace_yaml_files(workspace_root)
     schemas = load_schemas(SCHEMA_ROOT)
