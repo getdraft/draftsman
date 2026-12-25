@@ -9,7 +9,7 @@ Submitted in https://github.com/BeerCanLabs/bcl-projects/issues/2.
 
 **Goal:** Dale gets a reusable catalog entry for each endpoint that a system calls, instead of an ambiguous line between boxes. Calls identify the exact listener they use; unknown endpoints can be recorded as stubs without duplicates. Draftsman then prevents an internal deployment design from being marked complete while those details are still missing, and requires an explicit recorded decision when a listener has no authentication. This delivers the data model, authoring/lookup behavior and tested validation gates, not the updated diagrams or browser (Plan C) or exposure configuration (Plan B).
 
-**Target repo(s):** `getdraft/draftsman`
+**Target repo(s):** `BeerCanLabs/draftsman`
 
 ### In scope
 - Current #341 E1: first-class listener schema/object type, ownership, normalized identity key, enums, targetListener, runtime dependency listener references, ratcheted relationship-target-listener rule, technology/protocol warning, stubs and lookup-before-create.
@@ -37,7 +37,7 @@ Submitted in https://github.com/BeerCanLabs/bcl-projects/issues/2.
 - Upstream defines the mechanism, not which unauthenticated exceptions a company accepts; exception policy remains in company requirement groups. validate, unit tests, generated-asset checks and release-note checks pass on the final changes.
 
 ### Details
-Source of truth: https://github.com/getdraft/draftsman/issues/341 (current body, rewritten 2026-11-18). This is Plan A of Dale's approved three-plan split: A = E1 + E2, B = E4, C = E3 + E5 after the foundations.
+Source of truth: https://github.com/BeerCanLabs/draftsman/issues/341 (current body, rewritten 2026-11-18). This is Plan A of Dale's approved three-plan split: A = E1 + E2, B = E4, C = E3 + E5 after the foundations.
 
 What Dale gets: a trustworthy, reusable catalog of the endpoints his systems call, plus a check that stops an incomplete internal design from claiming it is complete. He can capture an unknown external endpoint now and finish it later without duplicate objects; internal unknowns must be resolved before completion. Unauthenticated endpoints require a recorded decision, not a silent default. This plan alone does not redraw the diagrams or add the Listener browser column.
 
@@ -54,7 +54,7 @@ Deploy handling is conservative: the config names existing deploy-pages.yml with
   "title": "Draftsman #341 Plan A: name every called endpoint and prevent incomplete internal architecture designs",
   "status": "draft",
   "outcome": "Dale gets a reusable catalog entry for each endpoint that a system calls, instead of an ambiguous line between boxes. Calls identify the exact listener they use; unknown endpoints can be recorded as stubs without duplicates. Draftsman then prevents an internal deployment design from being marked complete while those details are still missing, and requires an explicit recorded decision when a listener has no authentication. This delivers the data model, authoring/lookup behavior and tested validation gates, not the updated diagrams or browser (Plan C) or exposure configuration (Plan B).",
-  "target_repo": "getdraft/draftsman",
+  "target_repo": "BeerCanLabs/draftsman",
   "epics": [
     {
       "id": "E1",

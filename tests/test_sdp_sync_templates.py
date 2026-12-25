@@ -64,7 +64,7 @@ class WiringTests(unittest.TestCase):
     def test_sender_packs_with_the_framework_tool_and_dispatches_the_file(self) -> None:
         tool = step(SENDER, "Checkout the DRAFT sync tool")
         self.assertEqual((tool["uses"], tool["with"]["repository"], tool["with"]["path"]),
-                         ("actions/checkout@v4", "getdraft/draftsman", ".draft-sync-tool"))
+                         ("actions/checkout@v4", "BeerCanLabs/draftsman", ".draft-sync-tool"))
         pack = step(SENDER, "Pack SDP Payload")
         self.assertIn(".draft-sync-tool/framework/tools/sdp_sync.py pack", pack["run"])
         self.assertEqual(set(pack["env"]), {"REPOSITORY", "COMMIT", "REF", "CORRELATION_ID", "CENTRAL_REPOSITORY"})

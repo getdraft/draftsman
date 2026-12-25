@@ -6,7 +6,7 @@
 
 **Goal:** Every call in Dale's Draftsman reads one way: the caller is the source and the arrow lands on the listener it calls. The old flow values and free-text external targets keep working but are flagged, only when someone touches them, and a migration helper proposes the fixes as a reviewable patch so no workspace has a flag day.
 
-**Target repo(s):** `getdraft/draftsman`
+**Target repo(s):** `BeerCanLabs/draftsman`
 
 **Approval:** Dale's standing instruction "I want the backlog cleared", and his 2026-11-20 7:51 PM Phoenix go-ahead: "Write Plan B and build it directly, no approval stop needed." This plan follows the same direct path as Plans B and C of #341. Built outside the agentic SDLC because BeerCanLabs GitHub Actions billing blocks the fleet; draftsman CI is unaffected.
 

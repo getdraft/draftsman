@@ -3,7 +3,7 @@
 This directory contains DRAFT framework maintainer tooling that is **not
 vendored** into company workspaces.
 
-Files here are only accessible in the upstream `getdraft/draftsman` repository.
+Files here are only accessible in the upstream `BeerCanLabs/draftsman` repository.
 They must never be copied into `.draft/framework/` or referenced in company
 workspace documentation.
 

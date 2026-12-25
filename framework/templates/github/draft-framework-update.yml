@@ -46,7 +46,7 @@ permissions:
   statuses: write
 
 env:
-  DRAFT_FRAMEWORK_SOURCE: https://github.com/getdraft/draftsman.git
+  DRAFT_FRAMEWORK_SOURCE: https://github.com/BeerCanLabs/draftsman.git
 
 jobs:
   update:
@@ -89,7 +89,7 @@ jobs:
 
           workspace = Path.cwd()
           lock_path = workspace / ".draft" / "framework.lock"
-          source = os.environ.get("DRAFT_FRAMEWORK_SOURCE", "https://github.com/getdraft/draftsman.git")
+          source = os.environ.get("DRAFT_FRAMEWORK_SOURCE", "https://github.com/BeerCanLabs/draftsman.git")
           target_ref_input = os.environ.get("TARGET_REF", "").strip()
           output_path = Path(os.environ["GITHUB_OUTPUT"])
 

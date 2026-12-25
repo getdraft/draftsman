@@ -89,7 +89,7 @@ release gate. The enforced rules are:
 To inspect or change the policy:
 
 ```bash
-gh api repos/getdraft/draftsman/branches/main/protection
+gh api repos/BeerCanLabs/draftsman/branches/main/protection
 ```
 
 Relaxing `enforce_admins` to `false` would restore an admin emergency-push

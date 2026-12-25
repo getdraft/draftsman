@@ -6,7 +6,7 @@
 
 **Goal:** Dale gets one clear, validated answer to which network devices front a service group's incoming traffic. The infrastructure team records it once by filling a reference architecture's edge slots with standard network service definitions; a product team can override it per service group, or turn it off. Bad references are errors instead of silent warnings, and the renderer and browser read exposure from the same resolver. This plan does not redraw diagrams or add browser columns (Plan C).
 
-**Target repo(s):** `getdraft/draftsman`
+**Target repo(s):** `BeerCanLabs/draftsman`
 
 **Approval:** Dale, 2026-11-20 7:51 PM Phoenix: "Write Plan B and build it directly, no approval stop needed." Built outside the agentic SDLC because BeerCanLabs GitHub Actions billing blocks the fleet; draftsman CI is unaffected.
 

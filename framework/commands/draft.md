@@ -42,7 +42,7 @@ routers: each tells you to load `draftsman-core` and one workflow skill, which h
 
 ### Upstream-only verb
 
-One additional verb is available only in the upstream `getdraft/draftsman`
+One additional verb is available only in the upstream `BeerCanLabs/draftsman`
 repository. It is **not** vendored into company workspaces and must not appear
 in company workspace help output:
 
