@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- The framework repository moves from `getdraft/draftsman` to `BeerCanLabs/draftsman`. The default framework source, the installer, and the shipped workspace and product-repo templates now name `https://github.com/BeerCanLabs/draftsman.git`. GitHub redirects the old URL after the transfer, so existing drafting tables keep updating until they pick up the new source.
+
+### Added
+
+- None.
+
+### Changed
+
+- Repository references across the installer, `DEFAULT_FRAMEWORK_SOURCE`, updater and product-repo templates, workspace templates, agent instruction files, issue templates, docs, `sdlc.yaml`, tests, `CHANGELOG.md` history and `plans/` now name `BeerCanLabs/draftsman`.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- No catalog change is required. Drafting tables that still record `https://github.com/getdraft/draftsman.git` continue to work through GitHub's redirect; updating the vendored framework refreshes the shipped templates.
+
 ## 1.27.2 - 2026-12-11
 
 ### Compatibility Impact
@@ -1057,7 +1079,7 @@
 
 ### Changed
 
-- `templates/github/product-repo-sync.yml.tmpl`: checks out `getdraft/draftsman` (`framework/tools` only) at `DRAFT_FRAMEWORK_REF`, runs `sdp_sync.py pack` with values passed as environment variables, and sends the payload file with `jq --slurpfile` and `curl --fail-with-body`. A deleted `.draft/sdp.yaml` now sends a delete instead of skipping. The App token step is unchanged.
+- `templates/github/product-repo-sync.yml.tmpl`: checks out `BeerCanLabs/draftsman` (`framework/tools` only) at `DRAFT_FRAMEWORK_REF`, runs `sdp_sync.py pack` with values passed as environment variables, and sends the payload file with `jq --slurpfile` and `curl --fail-with-body`. A deleted `.draft/sdp.yaml` now sends a delete instead of skipping. The App token step is unchanged.
 - `templates/github/drafting-table-receiver.yml.tmpl`: runs `sdp_sync.py receive` on `$GITHUB_EVENT_PATH` before validation; the commit message no longer includes a payload value. It still commits to the default branch until the pull-request flow (#448).
 
 ### Fixed
@@ -5783,13 +5805,13 @@ change schemas, validation behavior, or catalog object formats.
 
 ### Added
 
-- Added the `getdraft/draftsman` repository URL to the workspace framework
+- Added the `BeerCanLabs/draftsman` repository URL to the workspace framework
   refresh workflow template.
 
 ### Changed
 
 - Updated the generated `draft-framework-update.yml` workflow to use
-  `https://github.com/getdraft/draftsman.git` as its default framework source.
+  `https://github.com/BeerCanLabs/draftsman.git` as its default framework source.
 
 ### Fixed
 
@@ -5807,12 +5829,12 @@ change schemas, validation behavior, or catalog object formats.
 ### Compatibility Impact
 
 No migration is required. This patch updates the canonical upstream framework
-repository location from `dsackr/draft-framework` to `getdraft/draftsman`; it
+repository location from `dsackr/draft-framework` to `BeerCanLabs/draftsman`; it
 does not change schemas, validation behavior, or catalog object formats.
 
 ### Added
 
-- Added the new `getdraft/draftsman` upstream repository URL to framework
+- Added the new `BeerCanLabs/draftsman` upstream repository URL to framework
   onboarding and workspace source references.
 
 ### Changed
@@ -5829,7 +5851,7 @@ does not change schemas, validation behavior, or catalog object formats.
 ### Migration Notes
 
 - Existing workspaces should update their `framework.source` to
-  `https://github.com/getdraft/draftsman.git` when they refresh framework
+  `https://github.com/BeerCanLabs/draftsman.git` when they refresh framework
   metadata.
 
 ## 0.13.7 - 2026-05-15

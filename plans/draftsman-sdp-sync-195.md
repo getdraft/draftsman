@@ -6,7 +6,7 @@
 
 **Goal:** A product team in Dale's Draftsman updates .draft/sdp.yaml in its own repository and sees it reach the central catalog as a reviewed pull request, or sees exactly why it did not, in its own workflow run. Every step runs through one tested tool, the receiver accepts content only from the repository its ProductRegistration names, and nothing from the payload is ever run as shell text.
 
-**Target repo(s):** `getdraft/draftsman`
+**Target repo(s):** `BeerCanLabs/draftsman`
 
 **Approval:** Dale's standing instruction "I want the backlog cleared", and his 2026-11-20 7:51 PM Phoenix go-ahead: "Write Plan B and build it directly, no approval stop needed." This plan follows the same direct path as the #341 and #368 plans, and Dale approved this approach for #195 (E1 testable sync core, E2 receiver hardening, E3 docs and a return-path design document only). Built outside the agentic SDLC because BeerCanLabs GitHub Actions billing blocks the fleet; draftsman CI is unaffected.
 
@@ -45,7 +45,7 @@ Stories run in order; each is one squash-merged PR that closes its story issue.
 
 ### Decisions made while planning
 - **One tool, thin workflows.** All sender and receiver logic is in `framework/tools/sdp_sync.py`; the templates only check out, set environment variables and call it. That makes every acceptance criterion testable without running Actions.
-- **The sender runs the framework's own tool.** Product repositories do not vendor the framework, so the sender checks out the public `getdraft/draftsman` at the central workspace's framework version to run `sdp_sync.py pack`.
+- **The sender runs the framework's own tool.** Product repositories do not vendor the framework, so the sender checks out the public `BeerCanLabs/draftsman` at the central workspace's framework version to run `sdp_sync.py pack`.
 - **Identity is a registration match plus OIDC.** The repository name in the payload is only a claim; a GitHub Actions OIDC token signed by GitHub proves it. Verification uses the standard library (RS256 with GitHub's published keys), so no new dependency.
 - **Per-product cache folder.** Synced content lives in `.draft/external_sdps/<product>/` (sdp.yaml plus catalog objects). Only product-owned types are accepted (SDP, product and data components, listeners, relationships, decision records); a UID already owned elsewhere is rejected.
 - **Pull request, not push.** Each product gets a `draft-sync/<product>` branch and one pull request that later syncs update. Auto-merge is opt-in and only when the change stays inside that product's cache folder.

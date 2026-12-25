@@ -73,7 +73,7 @@ missing reusable framework capability, unclear `/draft` command behavior,
 validator defect, schema gap, or template problem, do not patch around it in
 `.draft/framework/**`. Explain that the finding appears framework-owned and
 recommend submitting an upstream report to the public
-`getdraft/draftsman` repository.
+`BeerCanLabs/draftsman` repository.
 
 Before creating a public issue, ask the user to confirm. Use the appropriate
 public issue template:

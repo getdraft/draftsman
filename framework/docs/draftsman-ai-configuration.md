@@ -58,7 +58,7 @@ framework refresh/update workflow.
 
 If a company workspace exposes a likely bug or reusable feature request in the
 vendored DRAFT framework, the assistant should identify it as framework-owned
-and recommend submitting an upstream report to `getdraft/draftsman`. Examples
+and recommend submitting an upstream report to `BeerCanLabs/draftsman`. Examples
 include validator defects, unclear `/draft` command behavior, missing reusable
 templates, schema gaps, setup/update workflow bugs, or AI instructions that
 cause repeatable Draftsman failure.
@@ -122,7 +122,7 @@ routed by the workspace bootstrap instructions.
 | `/draft update` | Check for framework updates and guide a safe upgrade |
 | `/draft migrate [object\|sdp\|folder]` | Propose listener-based replacements for deprecated relationship fields, for review |
 
-The upstream `getdraft/draftsman` repository also exposes `/draft
+The upstream `BeerCanLabs/draftsman` repository also exposes `/draft
 review-framework` for maintainers reviewing the framework itself. It is
 upstream-only and is not advertised in vendored company workspaces.
 

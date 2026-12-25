@@ -40,7 +40,7 @@ jobs:
       - name: Checkout the DRAFT sync tool
         uses: actions/checkout@v4
         with:
-          repository: getdraft/draftsman
+          repository: BeerCanLabs/draftsman
           # Set the DRAFT_FRAMEWORK_REF repository variable to the central workspace's framework version tag.
           ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
           path: .draft-sync-tool

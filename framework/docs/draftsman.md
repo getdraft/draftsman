@@ -90,7 +90,7 @@ catalog. Treat these as **framework-owned** findings:
 Do not edit `.draft/framework/**` or `.draft/framework.lock` to work around a
 framework-owned finding during normal company authoring. Tell the user the
 finding appears to be an upstream DRAFT framework issue and recommend creating
-a public report in `getdraft/draftsman`.
+a public report in `BeerCanLabs/draftsman`.
 
 Before creating any public issue:
 

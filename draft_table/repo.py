@@ -69,7 +69,7 @@ FRAMEWORK_VENDOR_FILES = (
     "security.md",
 )
 
-DEFAULT_FRAMEWORK_SOURCE = "https://github.com/getdraft/draftsman.git"
+DEFAULT_FRAMEWORK_SOURCE = "https://github.com/BeerCanLabs/draftsman.git"
 COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", ".git", ".pytest_cache")
 WORKSPACE_TEMPLATE_FILES = (
     ("templates/workspace/.draft/workspace.yaml.tmpl", ".draft/workspace.yaml"),

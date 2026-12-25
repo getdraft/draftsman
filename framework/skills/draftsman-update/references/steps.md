@@ -64,7 +64,7 @@ If a **newer version is available**, report it clearly:
 > (current: X.Y.Z)
 >
 > Before updating, review the DRAFT changelog at:
-> `https://github.com/getdraft/draftsman/blob/main/CHANGELOG.md`
+> `https://github.com/BeerCanLabs/draftsman/blob/main/CHANGELOG.md`
 >
 > Look for any breaking changes or migration notes in versions between
 > X.Y.Z and A.B.C. Would you like to proceed with the update?

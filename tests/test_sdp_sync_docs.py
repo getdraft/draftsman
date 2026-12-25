@@ -53,7 +53,7 @@ class SetupGuideTests(unittest.TestCase):
         self.assertIn("repository.id", GUIDE)
         self.assertIn("repository_id", GUIDE)
         self.assertIn("A renamed repository still syncs", GUIDE)
-        self.assertNotIn("tracked as a follow-up (getdraft/draftsman#455)", GUIDE)
+        self.assertNotIn("tracked as a follow-up (BeerCanLabs/draftsman#455)", GUIDE)
 
     def test_fully_automatic_merge_uses_a_second_app_and_two_rulesets(self) -> None:
         self.assertIn("## Fully Automatic Merge", GUIDE)

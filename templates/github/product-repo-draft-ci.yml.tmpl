@@ -40,7 +40,7 @@ jobs:
       - name: Checkout the DRAFT tools
         uses: actions/checkout@v4
         with:
-          repository: getdraft/draftsman
+          repository: BeerCanLabs/draftsman
           # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
           ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
           path: .draft-sync-tool
@@ -104,7 +104,7 @@ jobs:
         if: steps.app.outputs.present == 'true'
         uses: actions/checkout@v4
         with:
-          repository: getdraft/draftsman
+          repository: BeerCanLabs/draftsman
           # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
           ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
           path: .draft-sync-tool
@@ -147,7 +147,7 @@ jobs:
       - name: Checkout the DRAFT tools
         uses: actions/checkout@v4
         with:
-          repository: getdraft/draftsman
+          repository: BeerCanLabs/draftsman
           # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
           ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
           path: .draft-sync-tool
@@ -250,7 +250,7 @@ jobs:
       - name: Checkout the DRAFT tools
         uses: actions/checkout@v4
         with:
-          repository: getdraft/draftsman
+          repository: BeerCanLabs/draftsman
           # Set the DRAFT_FRAMEWORK_REF repository variable to the drafting table's framework version tag.
           ref: ${{ vars.DRAFT_FRAMEWORK_REF || 'main' }}
           path: .draft-sync-tool

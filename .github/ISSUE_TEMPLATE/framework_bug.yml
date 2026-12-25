@@ -22,7 +22,7 @@ body:
     attributes:
       label: Framework source, ref, and commit
       description: Include `.draft/framework.lock` source/ref/commit when available.
-      placeholder: "https://github.com/getdraft/draftsman.git, v0.x.y, abc1234"
+      placeholder: "https://github.com/BeerCanLabs/draftsman.git, v0.x.y, abc1234"
     validations:
       required: false
   - type: input

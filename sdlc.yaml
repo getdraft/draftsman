@@ -1,7 +1,7 @@
-# SDLC fleet config for getdraft/draftsman (BeerCanLabs agentic SDLC).
+# SDLC fleet config for BeerCanLabs/draftsman (BeerCanLabs agentic SDLC).
 # Validated against BeerCanLabs/agentic-sdlc shared/schemas/sdlc.schema.json. Names repos and steps only; never tokens.
 # The fleet's deployment reads its own copy of this file; agent display names live in the fleet's deployment config.
-repo: getdraft/draftsman
+repo: BeerCanLabs/draftsman
 base_branch: main
 required_checks:
   - validate            # Validate Catalog job; the only required status check on main
@@ -19,7 +19,7 @@ board:
 # (promotes CHANGELOG "## Unreleased" and bumps draft-framework.yaml) and Deploy to GitHub Pages (docs/).
 # There is no pin to move, so a deploy is manual and needs a human approval.
 deploy:
-  repo: getdraft/draftsman
+  repo: BeerCanLabs/draftsman
   pin_path: main
   workflow: deploy-pages.yml
   prod_tests:

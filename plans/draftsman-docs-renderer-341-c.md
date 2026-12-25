@@ -6,7 +6,7 @@
 
 **Goal:** Dale's Draftsman explains, in its docs and in the skills agents load, exactly how to find or create the listener a call lands on without duplicates or guesses. The diagrams and the browser then show those listeners: each call enters the listener it names in the Application view, the Deployment view prints that listener's port, and the browser lists a Listener for every connection and the listeners each component owns.
 
-**Target repo(s):** `getdraft/draftsman`
+**Target repo(s):** `BeerCanLabs/draftsman`
 
 **Approval:** Dale's standing instruction "I want the backlog cleared", and his 2026-11-20 7:51 PM Phoenix go-ahead: "Write Plan B and build it directly, no approval stop needed." Plan C follows the same direct path. Built outside the agentic SDLC because BeerCanLabs GitHub Actions billing blocks the fleet; draftsman CI is unaffected.
 
