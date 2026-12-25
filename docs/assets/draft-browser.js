@@ -29,6 +29,11 @@ indexHierarchyNodes(businessTaxonomy.hierarchy);
 const pageRoot = document.getElementById('page-root');
 const sidebarContent = document.getElementById('sidebar-content');
 const legend = document.getElementById('legend');
+// Pages that only borrow the catalog shell (the User Manual) have no
+// #page-root. They mark themselves with <body data-draft-page="…">; on them
+// this script drives the brand, left nav and ⌘K search only, and every catalog
+// destination opens index.html instead of rendering in place.
+const SHELL_ONLY_PAGE = pageRoot ? null : ((document.body && document.body.dataset && document.body.dataset.draftPage) || 'shell');
 document.getElementById('draft-logo').src = browserData.logoDataUri || 'draftlogo.png';
 document.getElementById('catalog-name').textContent = browserData.catalogName || 'Catalog';
 document.getElementById('browser-mode').textContent = 'GitHub Pages';
@@ -226,7 +231,7 @@ const CATEGORY_CONFIG = [
 let activeCategory = 'architecture';
 let activeFilter = 'all';
 let currentDetailId = null;
-let currentMode = 'executive';
+let currentMode = SHELL_ONLY_PAGE || 'home';
 let acceptableUseDomainId = null;
 let acceptableUseCapabilityId = null;
 let currentSubViewId = null;
@@ -236,12 +241,14 @@ let detailCy = null;
 let currentSdmScalingFilter = 'all';
 let suppressHashSync = false;
 
-Object.entries(lifecycleColors).forEach(([label, value]) => {
-  const item = document.createElement('div');
-  item.className = 'legend-item';
-  item.innerHTML = `<span class="dot" style="background:${'#' + value}"></span><span>${label}</span>`;
-  legend.appendChild(item);
-});
+if (legend) {
+  Object.entries(lifecycleColors).forEach(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="dot" style="background:${'#' + value}"></span><span>${label}</span>`;
+    legend.appendChild(item);
+  });
+}
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -382,10 +389,13 @@ function formatListFilterLabel(filterId) {
   return filter?.label || 'All';
 }
 
+function syncHashForHomeView() {
+  setHashState({ view: 'home' });
+}
+
+// Kept for older callers: Overview is now Home.
 function syncHashForExecutiveView() {
-  setHashState({
-    view: 'executive'
-  });
+  syncHashForHomeView();
 }
 
 function syncHashForListView() {
@@ -401,12 +411,17 @@ function syncHashForDetailView(id) {
   setHashState({ view: 'detail', id });
 }
 
-function syncHashForAcceptableUseView() {
+function syncHashForTechnologyStandardsView() {
   setHashState({
-    view: 'acceptable-use',
+    view: 'technology-standards',
     domain: acceptableUseDomainId,
     capability: acceptableUseCapabilityId
   });
+}
+
+// Kept for older callers: Acceptable Use is part of Technology Standards now.
+function syncHashForAcceptableUseView() {
+  syncHashForTechnologyStandardsView();
 }
 
 function syncHashForObjectTypesView() {
@@ -437,8 +452,9 @@ function syncHashForTaxonomiesView() {
   setHashState({ view: 'taxonomies' });
 }
 
+// Kept for older callers: Technology Lifecycle is part of Technology Standards now.
 function syncHashForTechnologiesView() {
-  setHashState({ view: 'technologies' });
+  setHashState({ view: 'technology-standards' });
 }
 
 function syncHashForDeploymentTargetsView() {
@@ -457,21 +473,83 @@ function syncHashForTeamTypeView(teamId, objectType) {
   setHashState({ view: 'team-type', id: teamId, objectType });
 }
 
+function syncHashForAlertsView(type) {
+  setHashState({ view: 'alerts', type });
+}
+
+// Kept for older callers: the Business Pillar tile page is now Home.
 function syncHashForSdpsByPillarView() {
-  setHashState({ view: 'sdps-by-pillar' });
+  syncHashForHomeView();
 }
 
 function syncHashForPillarSdpsView(pillarId) {
   setHashState({ view: 'pillar-sdps', id: pillarId });
 }
 
+// Old entry points resolve to the current information architecture. GitHub
+// Pages cannot send HTTP redirects, so the aliases live here and the address
+// bar is settled with replaceState (no extra history entry, no reload).
+const ROUTE_VIEW_ALIASES = {
+  executive: 'home',
+  'sdps-by-pillar': 'home',
+  // domain / capability params carry over unchanged.
+  technologies: 'technology-standards',
+  'acceptable-use': 'technology-standards',
+};
+
+function resolveRouteAlias(params) {
+  const resolved = new URLSearchParams(params.toString());
+  const view = resolved.get('view');
+  if (!view) {
+    // A bare index.html is Home. category / filter / q without a view is an
+    // older object-list link and still opens the list.
+    if (!resolved.get('category') && !resolved.get('filter') && !resolved.get('q')) {
+      resolved.set('view', 'home');
+    }
+    return resolved;
+  }
+  if (Object.prototype.hasOwnProperty.call(ROUTE_VIEW_ALIASES, view)) {
+    resolved.set('view', ROUTE_VIEW_ALIASES[view]);
+  }
+  if (view === 'alerts' && !alertDefinition(resolved.get('type'))) {
+    // No (or an unknown) type: the first list with something in it, else Home.
+    const type = firstNonEmptyAlertType();
+    if (type) {
+      resolved.set('type', type);
+    } else {
+      resolved.delete('type');
+      resolved.set('view', 'home');
+    }
+  }
+  return resolved;
+}
+
+function settleHash(params) {
+  const nextHash = `#${params.toString()}`;
+  if (window.location.hash === nextHash) return;
+  if (window.history && typeof window.history.replaceState === 'function') {
+    window.history.replaceState(null, '', nextHash);
+  } else {
+    window.location.hash = nextHash;
+  }
+}
+
 function applyRouteFromHash() {
   if (suppressHashSync) return;
-  const params = currentHashState();
+  const requested = currentHashState();
+  const params = resolveRouteAlias(requested);
+  if (params.toString() !== requested.toString()) {
+    settleHash(params);
+  }
   const view = params.get('view');
-  if (view === 'executive' || (!view && !params.get('category') && !params.get('filter') && !params.get('q'))) {
+  if (view === 'home') {
     currentDetailId = null;
-    renderExecutiveView();
+    renderHomeView();
+    return;
+  }
+  if (view === 'alerts') {
+    currentDetailId = null;
+    renderAlertsView(params.get('type'));
     return;
   }
   if (view === 'detail') {
@@ -483,8 +561,8 @@ function applyRouteFromHash() {
       return;
     }
   }
-  if (view === 'acceptable-use') {
-    renderAcceptableUseView({
+  if (view === 'technology-standards') {
+    renderTechnologyStandardsView({
       domainId: params.get('domain') || null,
       capabilityId: params.get('capability') || null
     });
@@ -532,10 +610,6 @@ function applyRouteFromHash() {
     renderTaxonomiesView();
     return;
   }
-  if (view === 'technologies') {
-    renderTechnologiesView();
-    return;
-  }
   if (view === 'deployment-targets') {
     renderDeploymentTargetsView();
     return;
@@ -558,17 +632,13 @@ function applyRouteFromHash() {
     renderTeamsView();
     return;
   }
-  if (view === 'sdps-by-pillar') {
-    renderSdpsByPillarView();
-    return;
-  }
   if (view === 'pillar-sdps') {
     const pillarId = params.get('id');
     if (pillarId) {
       renderPillarSdpsView(pillarId);
       return;
     }
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
   const category = params.get('category');
@@ -638,8 +708,8 @@ function attachTopNavHandlers() {
         renderDetailView();
         return;
       }
-      if (nav === 'acceptable-use') {
-        renderAcceptableUseView();
+      if (nav === 'acceptable-use' || nav === 'technology-standards') {
+        renderTechnologyStandardsView();
         return;
       }
       if (nav === 'topology') {
@@ -2214,91 +2284,10 @@ function renderTaxonomiesView() {
 }
 
 // ── Technology Lifecycle view (domain → capability → tech) ──────────
+// Kept for older callers: Technology Lifecycle and Acceptable Use are one
+// Technology Standards page now.
 function renderTechnologiesView() {
-  currentMode = 'technologies';
-  currentDetailId = null;
-  destroyDetailCy();
-  destroySdpGraphCy();
-  destroyImpactCy();
-  syncHashForTechnologiesView();
-  renderSidebarContent('');
-
-  const groups = acceptableUseGroups(); // already groups by domain→capability
-  const lifecycleColors = browserData.lifecycleColors || {};
-
-  const domainSections = groups.map((group, gi) => {
-    const domainId = `tech-domain-${gi}`;
-    const capRows = [];
-    // Group rows by capability
-    const capMap = new Map();
-    group.rows.forEach(row => {
-      const capKey = row.capability?.uid || row.capability?.id || String(gi);
-      if (!capMap.has(capKey)) capMap.set(capKey, { capability: row.capability, techs: [] });
-      capMap.get(capKey).techs.push(row);
-    });
-    capMap.forEach(({ capability, techs }) => {
-      // Sort by lifecycle
-      const order = ['preferred','existing-only','candidate','deprecated','retired','unknown'];
-      techs.sort((a, b) => {
-        const ai = order.indexOf(a.implementation?.lifecycleStatus || 'unknown');
-        const bi = order.indexOf(b.implementation?.lifecycleStatus || 'unknown');
-        return ai - bi;
-      });
-      const techRows = techs.map(row => {
-        const tech = row.technology;
-        const status = row.implementation?.lifecycleStatus || tech?.lifecycleStatus || 'unknown';
-        const color = lifecycleColors[status] ? `#${lifecycleColors[status]}` : '#7a6e60';
-        return `
-          <div class="tech-component-row">
-            <span class="tech-lifecycle-dot" style="background:${color}" title="${escapeHtml(status)}"></span>
-            ${tech ? `<span class="ard-link tech-component-name" data-object-link="${escapeHtml(tech.uid || '')}">${escapeHtml(tech.name || tech.uid || '')}</span>`
-                   : `<span class="tech-component-name">${escapeHtml(row.implementation?.ref || '')}</span>`}
-            <span class="badge badge-inactive" style="font-size:0.7rem">${escapeHtml(status)}</span>
-          </div>
-        `;
-      }).join('');
-      capRows.push(`
-        <div class="tech-capability-group">
-          <p class="tech-capability-label">${escapeHtml(capability?.name || 'Unassigned')}</p>
-          ${techRows}
-        </div>
-      `);
-    });
-
-    const totalTechs = group.rows.length;
-    return `
-      <div class="tech-domain-section">
-        <button class="tech-domain-header" data-domain-toggle="${domainId}">
-          <span>${escapeHtml(group.domain?.name || 'Unassigned Domain')}</span>
-          <span class="badge badge-inactive">${totalTechs} component${totalTechs === 1 ? '' : 's'}</span>
-        </button>
-        <div class="tech-domain-body" id="${domainId}" style="display:none">
-          ${capRows.join('') || '<p class="empty-state">No technology components mapped.</p>'}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      ${subviewHeaderMarkup('Home', 'home', 'Technology Lifecycle', 'Browse technology components by domain, capability, and lifecycle status')}
-      <div class="tech-domain-list">
-        ${domainSections || '<p class="empty-state">No technology components or domain mappings found.</p>'}
-      </div>
-    </div>
-  `;
-
-  pageRoot.querySelectorAll('[data-domain-toggle]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const body = document.getElementById(btn.dataset.domainToggle);
-      if (body) body.style.display = body.style.display === 'none' ? '' : 'none';
-    });
-  });
-  attachExecutiveHandlers();
-  attachTopNavHandlers();
-  attachSidebarHandlers();
-  attachObjectLinkHandlers(pageRoot);
+  renderTechnologyStandardsView();
 }
 
 // ── Deployment Targets view — SDPs grouped by target ────────────────
@@ -3132,44 +3121,338 @@ function renderTeamTypeObjectsView(teamId, objectType) {
   attachObjectLinkHandlers(pageRoot);
 }
 
-// ── SDP by Business Pillar — top-level pillar tiles ─────────────────
-function renderSdpsByPillarView() {
-  currentMode = 'sdps-by-pillar';
+// ── Tile icons ──────────────────────────────────────────────────────
+// Deterministic fallback for anything without artwork: initials from the name
+// on a colour derived from the identifier, so it is stable across rebuilds.
+// Nothing here knows a particular catalog's names.
+const MONOGRAM_SKIP_WORDS = new Set(['and', 'of', 'the', 'for', 'to', 'a', 'an']);
+
+function monogramText(name) {
+  const words = String(name || '').trim().split(/[\s/_,.-]+/).filter(Boolean);
+  const hasAmpersand = words.includes('&') || /\S&\S/.test(String(name || ''));
+  const parts = [];
+  words.forEach(word => {
+    const clean = word.replace(/[^0-9A-Za-z\u00C0-\uFFFF]/g, '');
+    if (!clean || MONOGRAM_SKIP_WORDS.has(clean.toLowerCase())) return;
+    // Keep a short all-caps word whole (an acronym such as "AI" or "HR").
+    parts.push(/^[A-Z0-9]{2,3}$/.test(clean) ? clean : clean.charAt(0).toUpperCase());
+  });
+  if (!parts.length) return '?';
+  if (parts.length === 2 && hasAmpersand && parts.every(part => part.length === 1)) {
+    return `${parts[0]}&${parts[1]}`;
+  }
+  return parts.join('').slice(0, 4);
+}
+
+function stableHue(key) {
+  // FNV-1a over the identifier; the hue is the only thing derived from it.
+  let hash = 0x811c9dc5;
+  const text = String(key || '');
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 360;
+}
+
+// Relative asset paths only (GitHub Pages project sites and custom domains).
+function safeTileIconSrc(src) {
+  const value = String(src || '');
+  return /^assets\/domain-icons\/[A-Za-z0-9._-]+$/.test(value) ? value : '';
+}
+
+function tileIconMarkup(entry, name, key) {
+  const src = safeTileIconSrc(entry && entry.iconSrc);
+  if (!src) return monogramMarkup(name, key);
+  if (entry.iconKind === 'pictogram') {
+    // Framework pictograms are white line art on the same hashed colour as the monogram.
+    return `<span class="tile-monogram tile-pictogram" aria-hidden="true" style="background:hsl(${stableHue(key || name)} 42% 36%)"><img src="${escapeHtml(src)}" alt="" width="28" height="28"></span>`;
+  }
+  return `<span class="tile-image" aria-hidden="true"><img src="${escapeHtml(src)}" alt="" width="52" height="52"></span>`;
+}
+
+function monogramMarkup(name, key) {
+  const hue = stableHue(key || name);
+  return `<span class="tile-monogram" aria-hidden="true" style="background:hsl(${hue} 42% 36%)">${escapeHtml(monogramText(name))}</span>`;
+}
+
+// ── Home — Business Pillar tiles ────────────────────────────────────
+// Every pillar the workspace declares (even one with no patterns yet), then any
+// other grouping a pattern resolves to (an ownerNode or an undeclared pillar
+// id), then Unassigned only when a pattern has no pillar at all.
+function homePillarGroups(sdps) {
+  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
+  const byId = new Map(groups.map(group => [group.pillar.id, group]));
+  const declared = (businessTaxonomy.pillars || []).map(entry => {
+    const id = String(entry.id);
+    const existing = byId.get(id);
+    byId.delete(id);
+    return {
+      pillar: {
+        id,
+        name: entry.name || existing?.pillar.name || formatTitleCase(id.replace(/^business-pillar\./, '').replace(/-/g, ' ')),
+        owner: entry.owner || existing?.pillar.owner || null,
+        description: typeof entry.description === 'string' ? entry.description : '',
+        iconSrc: typeof entry.iconSrc === 'string' ? entry.iconSrc : '',
+        iconKind: typeof entry.iconKind === 'string' ? entry.iconKind : ''
+      },
+      objects: existing ? existing.objects : []
+    };
+  });
+  const others = Array.from(byId.values())
+    .sort((a, b) => Number(a.pillar.id === 'unassigned') - Number(b.pillar.id === 'unassigned'));
+  return [...declared, ...others];
+}
+
+function pillarTileMarkup({ pillar, objects }) {
+  const count = objects.length;
+  const countLabel = `${count} pattern${count === 1 ? '' : 's'}`;
+  const name = pillar.name || pillar.id;
+  return `
+    <button type="button" class="home-tile sdp-pillar-tile"
+            data-executive-target="pillar-sdps:${escapeHtml(pillar.id)}"
+            aria-label="${escapeHtml(`${name}: ${countLabel}`)}">
+      <span class="home-tile-icon">${tileIconMarkup(pillar, name, pillar.id)}</span>
+      <span class="home-tile-title">${escapeHtml(name)}</span>
+      <span class="home-tile-count">${escapeHtml(countLabel)}</span>
+      ${pillar.description ? `<span class="home-tile-desc">${escapeHtml(pillar.description)}</span>` : ''}
+    </button>
+  `;
+}
+
+// ── Catalog posture alerts ──────────────────────────────────────────
+// One definition per severity, shared by the Home banner count and the list
+// page behind it, so the two are always computed from the same objects.
+const ALERT_TYPES = [
+  {
+    type: 'critical',
+    color: '#b93a3a',
+    title: 'Open risks',
+    detail: 'Decision records with open or accepted-but-unmitigated risk',
+    label: n => `${n} open risk${n === 1 ? '' : 's'}`,
+    matches: o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'),
+  },
+  {
+    type: 'warning',
+    color: '#c47a14',
+    title: 'Retired components still referenced',
+    detail: 'Lifecycle = retired but inbound references exist',
+    label: n => `${n} retired component${n === 1 ? '' : 's'} still referenced`,
+    matches: o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0,
+  },
+  {
+    type: 'info',
+    color: '#2a6fdb',
+    title: 'Stubs awaiting authoring',
+    detail: 'Catalog status = stub',
+    label: n => `${n} stub${n === 1 ? '' : 's'} awaiting authoring`,
+    matches: o => o.catalogStatus === 'stub',
+  },
+];
+const ALERT_REFERRER_LIMIT = 10;
+
+function alertDefinition(type) {
+  return ALERT_TYPES.find(alert => alert.type === type) || null;
+}
+
+function alertObjects(type) {
+  const definition = alertDefinition(type);
+  return definition ? allObjects.filter(definition.matches) : [];
+}
+
+function firstNonEmptyAlertType() {
+  const hit = ALERT_TYPES.find(alert => alertObjects(alert.type).length > 0);
+  return hit ? hit.type : null;
+}
+
+function alertSeverityLabel(type) {
+  return formatTitleCase(type);
+}
+
+function homeAlertBannerMarkup() {
+  const cards = ALERT_TYPES
+    .map(alert => ({ alert, count: alertObjects(alert.type).length }))
+    .filter(entry => entry.count > 0);
+  if (!cards.length) return '';
+  return `
+    <section class="dashboard-alerts" aria-label="Catalog posture alerts">
+      ${cards.map(({ alert, count }) => `
+        <button type="button" class="alert-card alert-${alert.type}" data-executive-target="alerts:${alert.type}"
+                aria-label="${escapeHtml(`${alertSeverityLabel(alert.type)}: ${alert.label(count)}`)}"
+                style="border-left:4px solid ${alert.color};">
+          <span class="alert-sev" style="color:${alert.color};">${alert.type.toUpperCase()}</span>
+          <span class="alert-label">${escapeHtml(alert.label(count))}</span>
+          <span class="alert-detail">${escapeHtml(alert.detail)}</span>
+        </button>
+      `).join('')}
+    </section>
+  `;
+}
+
+function objectHashLink(uid, label) {
+  return `<a class="alert-object-link" href="#view=detail&amp;id=${encodeURIComponent(uid)}">${escapeHtml(label)}</a>`;
+}
+
+function alertObjectLabel(uid) {
+  const target = objectLookup[uid];
+  return target ? target.name || uid : uid;
+}
+
+function criticalAlertRowsMarkup(objects) {
+  return `
+    <table class="alert-list-table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Related object</th></tr></thead>
+      <tbody>
+        ${objects.map(o => `
+          <tr>
+            <td>${objectHashLink(o.uid, o.name || o.uid)}</td>
+            <td>${ardStatusBadge(o.status)}</td>
+            <td>${o.linkedObject
+              ? (objectLookup[o.linkedObject] ? objectHashLink(o.linkedObject, alertObjectLabel(o.linkedObject)) : escapeHtml(o.linkedObject))
+              : '<span class="alert-muted">—</span>'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function warningAlertRowsMarkup(objects) {
+  return `
+    <table class="alert-list-table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Lifecycle</th><th scope="col">Referenced by</th></tr></thead>
+      <tbody>
+        ${objects.map(o => {
+          const references = o.referencedBy || [];
+          const referrers = Array.from(new Set(references.map(ref => ref.source).filter(Boolean)))
+            .sort((a, b) => alertObjectLabel(a).localeCompare(alertObjectLabel(b)));
+          const shown = referrers.slice(0, ALERT_REFERRER_LIMIT);
+          const more = referrers.length - shown.length;
+          return `
+            <tr>
+              <td>${objectHashLink(o.uid, o.name || o.uid)}</td>
+              <td>${escapeHtml(o.typeLabel || formatTypeLabel(o.type))}</td>
+              <td>${lifecycleBadge(o.lifecycleStatus)}</td>
+              <td>
+                <span class="alert-ref-count">${references.length} reference${references.length === 1 ? '' : 's'}</span>
+                <ul class="alert-referrers">
+                  ${shown.map(uid => `<li>${objectLookup[uid] ? objectHashLink(uid, alertObjectLabel(uid)) : escapeHtml(uid)}</li>`).join('')}
+                </ul>
+                ${more > 0 ? `<span class="alert-muted">and ${more} more</span>` : ''}
+              </td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function infoAlertRowsMarkup(objects) {
+  const byType = new Map();
+  objects.forEach(o => {
+    const label = o.typeLabel || formatTypeLabel(o.type);
+    if (!byType.has(label)) byType.set(label, []);
+    byType.get(label).push(o);
+  });
+  return Array.from(byType.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([label, group]) => `
+      <section class="alert-type-group">
+        <h2 class="content-row-title">${escapeHtml(label)} <span class="content-row-count">${group.length}</span></h2>
+        <ul class="alert-stub-list">
+          ${group
+            .slice()
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .map(o => `<li>${objectHashLink(o.uid, o.name || o.uid)} <span class="alert-muted">${escapeHtml(label)}</span></li>`)
+            .join('')}
+        </ul>
+      </section>
+    `).join('');
+}
+
+function renderAlertsView(type) {
+  const definition = alertDefinition(type);
+  if (!definition) {
+    renderHomeView();
+    return;
+  }
+  currentMode = 'alerts';
   currentDetailId = null;
+  currentSubViewId = null;
   destroyDetailCy();
   destroySdpGraphCy();
   destroyImpactCy();
-  syncHashForSdpsByPillarView();
+  syncHashForAlertsView(definition.type);
   renderSidebarContent('');
 
-  const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
-
-  const pillarTiles = groups.map(({ pillar, objects }) => {
-    const count = objects.length;
-    return `
-      <div class="home-tile sdp-pillar-tile" role="button" tabindex="0"
-           data-executive-target="pillar-sdps:${escapeHtml(pillar.id)}">
-        <span class="home-tile-icon">🏛</span>
-        <span class="home-tile-title">${escapeHtml(pillar.name || pillar.id)}</span>
-        <span class="home-tile-count">${count} pattern${count === 1 ? '' : 's'}</span>
-      </div>
-    `;
-  }).join('');
+  const objects = alertObjects(definition.type);
+  const rows = !objects.length
+    ? `<p class="empty-state">Nothing to show: no catalog objects match "${escapeHtml(definition.detail)}" right now.</p>`
+    : definition.type === 'critical'
+      ? criticalAlertRowsMarkup(objects)
+      : definition.type === 'warning'
+        ? warningAlertRowsMarkup(objects)
+        : infoAlertRowsMarkup(objects);
 
   pageRoot.innerHTML = `
-    <div class="view-shell">
+    <div class="view-shell alert-list-view alert-list-${definition.type}">
       ${topNavMarkup()}
-      ${subviewHeaderMarkup('Home', 'home', 'Software Deployment Patterns', `Browse by Business Pillar · ${sdps.length} pattern${sdps.length === 1 ? '' : 's'}`)}
-      <div class="home-tiles sdp-pillar-grid">
-        ${pillarTiles || '<p class="empty-state">No software deployment patterns found.</p>'}
-      </div>
+      ${subviewHeaderMarkup('Home', 'home', definition.title, definition.detail,
+        `<span class="alert-sev" style="color:${definition.color};">${definition.type.toUpperCase()}</span> <span class="alert-list-count">${objects.length}</span>`)}
+      ${rows}
     </div>
   `;
 
   attachExecutiveHandlers();
   attachTopNavHandlers();
   attachSidebarHandlers();
+}
+
+function renderHomeView() {
+  currentMode = 'home';
+  currentDetailId = null;
+  currentSubViewId = null;
+  destroyDetailCy();
+  destroySdpGraphCy();
+  destroyImpactCy();
+  syncHashForHomeView();
+  const stats = executiveStats();
+  renderSidebarContent(executiveSidebarMarkup(stats));
+
+  const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
+  const groups = homePillarGroups(sdps);
+  const tiles = groups.map(pillarTileMarkup).join('');
+
+  pageRoot.innerHTML = `
+    <div class="view-shell">
+      ${topNavMarkup()}
+      ${homeAlertBannerMarkup()}
+      <div class="home-header">
+        <img class="home-header-logo" src="${escapeHtml(browserData.logoDataUri || 'draft-logo.png')}" alt="${escapeHtml(browserData.catalogName || 'DRAFT')}">
+        <h1>Welcome to ${escapeHtml(browserData.catalogName || 'DRAFT')} Drafting Table</h1>
+      </div>
+      <section class="home-pillars" aria-labelledby="home-pillars-title">
+        <div class="content-row-header">
+          <h2 class="content-row-title" id="home-pillars-title">Business Pillars</h2>
+          <span class="content-row-count">${sdps.length} pattern${sdps.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="home-tiles sdp-pillar-grid">
+          ${tiles || '<p class="empty-state">No business pillars are declared in .draft/workspace.yaml and there are no Software Deployment Patterns yet.</p>'}
+        </div>
+      </section>
+    </div>
+  `;
+
+  attachExecutiveHandlers();
+  attachTopNavHandlers();
+  attachSidebarHandlers();
+  attachObjectLinkHandlers(pageRoot);
+}
+
+// Kept for older callers: the pillar tile page is Home now.
+function renderSdpsByPillarView() {
+  renderHomeView();
 }
 
 // ── SDP tiles for a single pillar, grouped by lifecycle ─────────────
@@ -3239,10 +3522,10 @@ function renderPillarSdpsView(pillarId) {
   renderSidebarContent('');
 
   const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const groups = groupSoftwareDeploymentPatternsByPillar(sdps);
+  const groups = homePillarGroups(sdps);
   const group = groups.find(g => g.pillar.id === pillarId);
   if (!group) {
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
 
@@ -3252,7 +3535,7 @@ function renderPillarSdpsView(pillarId) {
   pageRoot.innerHTML = `
     <div class="view-shell">
       ${topNavMarkup()}
-      ${subviewHeaderMarkup('Deployment Patterns', 'sdps-by-pillar', escapeHtml(pillar.name || pillar.id), `${objects.length} pattern${objects.length === 1 ? '' : 's'}`)}
+      ${subviewHeaderMarkup('Home', 'home', pillar.name || pillar.id, `${objects.length} pattern${objects.length === 1 ? '' : 's'}`)}
       <div class="sdp-lifecycle-sections">
         ${sections || '<p class="empty-state">No patterns in this pillar.</p>'}
       </div>
@@ -3265,112 +3548,10 @@ function renderPillarSdpsView(pillarId) {
   attachObjectLinkHandlers(pageRoot);
 }
 
+// Kept for older callers: Overview is Home now. The Drafting Table and
+// Draftsman's Office tiles moved to the command palette.
 function renderExecutiveView() {
-  currentMode = 'executive';
-  currentDetailId = null;
-  currentSubViewId = null;
-  destroyDetailCy();
-  destroySdpGraphCy();
-  destroyImpactCy();
-  syncHashForExecutiveView();
-  const stats = executiveStats();
-  renderSidebarContent(executiveSidebarMarkup(stats));
-
-  // Alert banners
-  const _openRisks = (browserData.objects || []).filter(o => o.type === 'decision_record' && o.category === 'risk' && (o.status === 'open' || o.status === 'accepted'));
-  const _retiredInUse = (browserData.objects || []).filter(o => o.lifecycleStatus === 'retired' && (o.referencedBy || []).length > 0);
-  const _stubs = (browserData.objects || []).filter(o => o.catalogStatus === 'stub');
-  const _alerts = [];
-  if (_openRisks.length) _alerts.push({ severity: 'critical', label: `${_openRisks.length} open risk${_openRisks.length === 1 ? '' : 's'}`, detail: 'Decision records with open or accepted-but-unmitigated risk', target: 'risks' });
-  if (_retiredInUse.length) _alerts.push({ severity: 'warning', label: `${_retiredInUse.length} retired component${_retiredInUse.length === 1 ? '' : 's'} still referenced`, detail: 'Lifecycle = retired but inbound references exist', target: 'retired' });
-  if (_stubs.length) _alerts.push({ severity: 'info', label: `${_stubs.length} stub${_stubs.length === 1 ? '' : 's'} awaiting authoring`, detail: 'Catalog status = stub', target: 'drafting-table' });
-  const _alertSeverity = sev => ({ critical: '#b93a3a', warning: '#c47a14', info: '#2a6fdb' }[sev] || '#7a6e60');
-  const _alertBanner = _alerts.length ? `
-    <section class="dashboard-alerts" aria-label="Catalog posture alerts">
-      ${_alerts.map(a => `
-        <button class="alert-card alert-${a.severity}" data-executive-target="${escapeHtml(a.target)}" style="border-left:4px solid ${_alertSeverity(a.severity)};">
-          <span class="alert-sev" style="color:${_alertSeverity(a.severity)};">${a.severity.toUpperCase()}</span>
-          <span class="alert-label">${escapeHtml(a.label)}</span>
-          <span class="alert-detail">${escapeHtml(a.detail)}</span>
-        </button>
-      `).join('')}
-    </section>
-  ` : '';
-
-  // Tile data
-  const vocab = browserData.vocabulary || {};
-  const vocabCount = Object.keys(vocab).length;
-  const pillarCount = (browserData.businessTaxonomy?.pillars || []).length;
-  const rgGroups = browserData.requirements?.groups || [];
-  const companyRgGroups = rgGroups.filter(g => !isBuiltInGroup(g) && !isThirdPartyGroup(g));
-  const thirdPartyRgGroups = rgGroups.filter(g => isThirdPartyGroup(g));
-  const builtInRgGroups = rgGroups.filter(g => isBuiltInGroup(g));
-  const allNonDraftGroups = [...companyRgGroups, ...thirdPartyRgGroups];
-  const activeRgCount = allNonDraftGroups.filter(g => g.active || g.activation === 'always').length;
-  const activeBuiltInCount = builtInRgGroups.filter(g => g.active || g.activation === 'always').length;
-  const sdps = (browserData.objects || []).filter(o => o.type === 'software_deployment_pattern');
-  const targetSet = new Set();
-  sdps.forEach(sdp => (sdp.serviceGroups || []).forEach(sg => { if (sg.deploymentTarget) targetSet.add(sg.deploymentTarget); }));
-  const teamSet = new Set();
-  const TEAM_TYPES_EXEC = new Set(['software_deployment_pattern','reference_architecture','runtime_service','data_store_service','network_service','product_component','data_component','product_component','host']);
-  (browserData.objects || []).filter(o => TEAM_TYPES_EXEC.has(o.type)).forEach(obj => {
-    const t = obj.owner?.team || obj.definitionOwner?.team;
-    if (t) teamSet.add(t);
-  });
-  const techCount = (browserData.objects || []).filter(o => o.type === 'technology_component').length;
-
-  const makeTile = (icon, title, desc, count, target) => `
-    <button class="home-tile" data-executive-target="${escapeHtml(target)}">
-      <span class="home-tile-icon">${icon}</span>
-      <div class="home-tile-body">
-        <div class="home-tile-title">
-          ${escapeHtml(title)}
-          ${count !== null ? `<span class="home-tile-count">${formatNumber(count)}</span>` : ''}
-        </div>
-        <p class="home-tile-desc">${escapeHtml(desc)}</p>
-      </div>
-    </button>
-  `;
-
-  const draftingTiles = [
-    makeTile('🗺', 'Software Deployment Patterns', 'Architecture patterns showing how software is deployed across targets', sdps.length, 'deployments'),
-    makeTile('🔬', 'Technology Lifecycle', 'Browse technology components by domain, capability, and lifecycle status', techCount, 'technologies'),
-    makeTile('📍', 'Deployment Targets', 'See deployment patterns grouped by their execution boundaries', targetSet.size, 'deployment-targets'),
-    makeTile('👥', 'Teams', 'View catalog objects grouped by owning team', teamSet.size, 'teams'),
-  ];
-
-  const configTiles = [
-    makeTile('✅', 'Requirement Groups', `${activeRgCount} of ${allNonDraftGroups.length} active${thirdPartyRgGroups.length ? ` · ${thirdPartyRgGroups.length} compliance pack${thirdPartyRgGroups.length === 1 ? '' : 's'}` : ''}`, allNonDraftGroups.length, 'requirement-groups'),
-    makeTile('📋', 'Vocabulary Lists', 'Governed choices for deployment targets, protocols, zones, and more', vocabCount, 'vocabularies'),
-    makeTile('🏛', 'Business Taxonomy', 'Business pillars and strategy domains', pillarCount, 'taxonomies'),
-    makeTile('🔧', 'Built-In DRAFT Configurations', `Framework-provided checklists and operational conformance checks · ${activeBuiltInCount} active`, builtInRgGroups.length, 'built-in-configs'),
-  ];
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      ${_alertBanner}
-      <div class="home-header">
-        <img class="home-header-logo" src="${escapeHtml(browserData.logoDataUri || 'draft-logo.png')}" alt="${escapeHtml(browserData.catalogName || 'DRAFT')}">
-        <h1>Welcome to ${escapeHtml(browserData.catalogName || 'DRAFT')} Drafting Table</h1>
-      </div>
-      <div class="home-columns">
-        <section>
-          <p class="home-column-label">Drafting Table</p>
-          <div class="home-tiles">${draftingTiles.join('')}</div>
-        </section>
-        <section>
-          <p class="home-column-label">Draftsman's Office</p>
-          <div class="home-tiles">${configTiles.join('')}</div>
-        </section>
-      </div>
-    </div>
-  `;
-
-  attachExecutiveHandlers();
-  attachTopNavHandlers();
-  attachSidebarHandlers();
-  attachObjectLinkHandlers(pageRoot);
+  renderHomeView();
 }
 
 const OBJECT_TYPE_GUIDE = {
@@ -3612,6 +3793,15 @@ function renderCompanyOnboardingView() {
 }
 
 function navigateExecutiveTarget(target) {
+  if (target.startsWith('alerts:')) {
+    renderAlertsView(target.slice('alerts:'.length));
+    return;
+  }
+  // Targets the banners used before they had list pages.
+  if (target === 'risks' || target === 'retired') {
+    renderAlertsView(target === 'risks' ? 'critical' : 'warning');
+    return;
+  }
   if (target === 'drafting-table') {
     activeCategory = 'architecture';
     activeFilter = 'all';
@@ -3619,8 +3809,8 @@ function navigateExecutiveTarget(target) {
     renderListView();
     return;
   }
-  if (target === 'home') {
-    renderExecutiveView();
+  if (target === 'home' || target === 'executive') {
+    renderHomeView();
     return;
   }
   if (target === 'requirement-groups') {
@@ -3639,8 +3829,12 @@ function navigateExecutiveTarget(target) {
     renderTaxonomiesView();
     return;
   }
-  if (target === 'technologies') {
-    renderTechnologiesView();
+  if (target === 'technologies' || target === 'technology-standards') {
+    renderTechnologyStandardsView();
+    return;
+  }
+  if (target.startsWith('technology-standards-domain:')) {
+    renderTechnologyStandardsView({ domainId: target.slice('technology-standards-domain:'.length) });
     return;
   }
   if (target === 'deployment-targets') {
@@ -3668,7 +3862,7 @@ function navigateExecutiveTarget(target) {
     return;
   }
   if (target === 'deployments' || target === 'sdps-by-pillar') {
-    renderSdpsByPillarView();
+    renderHomeView();
     return;
   }
   if (target.startsWith('pillar-sdps:')) {
@@ -3683,11 +3877,11 @@ function navigateExecutiveTarget(target) {
     return;
   }
   if (target === 'acceptable-use') {
-    renderAcceptableUseView();
+    renderTechnologyStandardsView();
     return;
   }
   if (target.startsWith('acceptable-domain:')) {
-    renderAcceptableUseView({ domainId: target.slice('acceptable-domain:'.length) });
+    renderTechnologyStandardsView({ domainId: target.slice('acceptable-domain:'.length) });
     return;
   }
 }
@@ -3696,17 +3890,32 @@ function attachExecutiveHandlers() {
   pageRoot.querySelectorAll('[data-executive-target]').forEach(item => {
     item.addEventListener('click', () => {
       navigateExecutiveTarget(item.dataset.executiveTarget);
+      focusMainHeading();
     });
-    item.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        navigateExecutiveTarget(item.dataset.executiveTarget);
-      }
-    });
+    // Buttons already activate on Enter and Space; anything else that carries a
+    // target (role="button") needs the same keys.
+    if (item.tagName !== 'BUTTON') {
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          navigateExecutiveTarget(item.dataset.executiveTarget);
+          focusMainHeading();
+        }
+      });
+    }
   });
 }
 
-function acceptableUseDomainModels() {
+// After a view change, move focus to the new page's main heading so keyboard
+// and screen-reader users land on the content.
+function focusMainHeading() {
+  const heading = pageRoot && pageRoot.querySelector('h1, h2');
+  if (!heading) return;
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  heading.focus({ preventScroll: true });
+}
+
+function acceptableUseDomainModels({ includeEmpty = false } = {}) {
   const indexedDomains = catalogIndexes.domainCapability?.domains;
   if (Array.isArray(indexedDomains)) {
     return indexedDomains.map(indexDomain => {
@@ -3738,7 +3947,7 @@ function acceptableUseDomainModels() {
         capabilityGroups,
         rows: capabilityGroups.flatMap(group => group.rows)
       };
-    }).filter(group => group.rows.length > 0);
+    }).filter(group => includeEmpty || group.rows.length > 0);
   }
 
   const groups = new Map();
@@ -3784,12 +3993,31 @@ function acceptableUseDomainModels() {
       group.rows.push(...rows);
     });
   return Array.from(groups.values())
-    .filter(group => group.rows.length > 0)
+    .filter(group => includeEmpty || group.rows.length > 0)
     .sort((a, b) => {
       const nameA = a.domain.name || a.domain.id || '';
       const nameB = b.domain.name || b.domain.id || '';
       return nameA.localeCompare(nameB);
     });
+}
+
+// Technology Standards shows every Domain object in the catalog (framework
+// built-ins, workspace domains and overlays), including domains with no
+// capabilities or no mapped technologies, sorted by name. Capabilities with no
+// domain collect on one Unassigned tile, last. Membership comes from
+// Capability.domain (via the domain/capability index when it is present).
+const UNASSIGNED_DOMAIN_ID = 'domain.unassigned';
+
+function technologyStandardsDomainModels() {
+  const groups = acceptableUseDomainModels({ includeEmpty: true });
+  const isUnassigned = group => group.domain.id === UNASSIGNED_DOMAIN_ID;
+  return groups
+    .map(group => (isUnassigned(group) && !objectLookup[UNASSIGNED_DOMAIN_ID]
+      ? { ...group, domain: { ...group.domain, name: 'Unassigned' } }
+      : group))
+    .filter(group => !isUnassigned(group) || group.capabilityGroups.length > 0)
+    .sort((a, b) => Number(isUnassigned(a)) - Number(isUnassigned(b))
+      || (a.domain.name || a.domain.id || '').localeCompare(b.domain.name || b.domain.id || ''));
 }
 
 function acceptableUseStats(groups) {
@@ -3830,10 +4058,10 @@ function acceptableUseFindCapabilityModel(groups, capabilityId, domainId = null)
 function acceptableUseSidebarMarkup(groups, stats, selectedDomain = null, selectedCapability = null) {
   return `
     <div class="sidebar-block">
-      <div class="legend-title">Acceptable Use Technology</div>
+      <div class="legend-title">Technology Standards</div>
       <div class="current-filter"><span class="dot" style="background:#7c3a6b"></span><span>${pluralize(stats.mappedTechnologyCount, 'mapped Technology Component')}</span></div>
       <div class="current-filter"><span class="dot" style="background:#22c55e"></span><span>${pluralize(stats.capabilityCount, 'capability group')}</span></div>
-      <div class="current-filter"><span class="dot" style="background:#f59e0b"></span><span>${pluralize(stats.domainCount, 'domain group')}</span></div>
+      <div class="current-filter"><span class="dot" style="background:#f59e0b"></span><span>${pluralize(stats.domainCount, 'domain')}</span></div>
     </div>
     ${(selectedDomain || selectedCapability) ? `
       <div class="sidebar-block">
@@ -3843,7 +4071,7 @@ function acceptableUseSidebarMarkup(groups, stats, selectedDomain = null, select
       </div>
     ` : ''}
     <div class="sidebar-block">
-      <div class="legend-title">Lifecycle Legend</div>
+      <div class="legend-title">Mapped Lifecycle</div>
       ${acceptableUseLifecycleSummaryMarkup(groups.flatMap(group => group.rows), { emptyText: 'No mapped lifecycle status' })}
     </div>
   `;
@@ -3975,7 +4203,8 @@ function attachAcceptableUseHandlers() {
     item.addEventListener('click', () => {
       const domainId = item.dataset.acceptableDomain;
       const capabilityId = item.dataset.acceptableCapability || null;
-      renderAcceptableUseView({ domainId, capabilityId });
+      renderTechnologyStandardsView({ domainId, capabilityId });
+      focusMainHeading();
     });
   });
 }
@@ -4201,37 +4430,109 @@ function renderTopologyView() {
   attachObjectLinkHandlers(pageRoot);
 }
 
-function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) {
-  currentMode = 'acceptable-use';
+function technologyStandardsDomainTileMarkup(group) {
+  const capabilityCount = group.capabilityGroups.length;
+  const techCount = acceptableUseUniqueTechnologyCount(group.rows);
+  const name = group.domain.name || group.domain.id;
+  const counts = `${pluralize(capabilityCount, 'capability', 'capabilities')} · ${pluralize(techCount, 'component')}`;
+  return `
+    <button type="button" class="home-tile tech-standards-tile" data-acceptable-domain="${escapeHtml(group.domain.id)}"
+            aria-label="${escapeHtml(`${name}: ${counts}`)}">
+      <span class="home-tile-icon">${domainIconMarkup(group.domain)}</span>
+      <span class="home-tile-title">${escapeHtml(name)}</span>
+      <span class="tech-standards-tile-meta">${escapeHtml(counts)}</span>
+    </button>
+  `;
+}
+
+// The tile icon for a Domain: the generator resolves the optional `icon`
+// field (an image path, a framework pictogram key, or a pictogram matching the
+// name / file stem) into iconSrc; anything else gets the monogram.
+function domainIconMarkup(domain) {
+  const source = domain.uid ? (objectLookup[domain.uid] || domain) : domain;
+  return tileIconMarkup(source, source.name || domain.name || domain.id, source.uid || domain.id);
+}
+
+function technologyStandardsComponentRowsMarkup(rows) {
+  const byRef = new Map();
+  rows.forEach(row => {
+    const key = row.technology?.uid || row.implementation?.ref || '';
+    if (!byRef.has(key)) byRef.set(key, row);
+  });
+  return Array.from(byRef.values())
+    .sort((a, b) => lifecycleSortRank(a.implementation?.lifecycleStatus) - lifecycleSortRank(b.implementation?.lifecycleStatus)
+      || (a.technology?.name || a.implementation?.ref || '').localeCompare(b.technology?.name || b.implementation?.ref || ''))
+    .map(row => {
+      const tech = row.technology;
+      const status = row.implementation?.lifecycleStatus || tech?.lifecycleStatus || 'unknown';
+      const color = '#' + (lifecycleColors[status] || lifecycleColors.unknown);
+      const name = tech ? (tech.name || tech.uid) : (row.implementation?.ref || 'Unresolved Component Reference');
+      return `
+        <li class="tech-component-row">
+          <span class="tech-lifecycle-dot" style="background:${color}" aria-hidden="true"></span>
+          ${tech
+            ? `<a class="tech-component-name" href="#view=detail&amp;id=${encodeURIComponent(tech.uid || tech.id)}">${escapeHtml(name)}</a>`
+            : `<span class="tech-component-name unresolved">${escapeHtml(name)}</span>`}
+          <span class="badge">${escapeHtml(status)}</span>
+          ${tech ? `<a class="tech-component-go" href="#view=detail&amp;id=${encodeURIComponent(tech.uid || tech.id)}" aria-hidden="true" tabindex="-1">→</a>` : ''}
+        </li>
+      `;
+    }).join('');
+}
+
+function technologyStandardsDomainDetailMarkup(group) {
+  const domain = group.domain;
+  const sections = group.capabilityGroups.map(capabilityGroup => {
+    const capability = capabilityGroup.capability;
+    const techCount = acceptableUseUniqueTechnologyCount(capabilityGroup.rows);
+    return `
+      <section class="tech-capability-group">
+        <h2 class="tech-capability-heading">
+          <button type="button" class="tech-capability-link" data-acceptable-domain="${escapeHtml(domain.id)}" data-acceptable-capability="${escapeHtml(capability.id)}">${escapeHtml(capability.name || capability.id)}</button>
+          <span class="content-row-count">${pluralize(techCount, 'component')}</span>
+        </h2>
+        ${capabilityGroup.rows.length
+          ? `<ul class="tech-component-list">${technologyStandardsComponentRowsMarkup(capabilityGroup.rows)}</ul>`
+          : '<p class="acceptable-use-empty-note">No Technology Components are mapped to this capability yet.</p>'}
+      </section>
+    `;
+  }).join('');
+  return `
+    <section class="header-card">
+      <div class="header-top">
+        <div class="header-title">
+          <h2>${escapeHtml(domain.name || domain.id)}</h2>
+          <div class="object-id">${escapeHtml(domain.id || '')}</div>
+        </div>
+      </div>
+      ${domain.description ? `<div class="header-description">${escapeHtml(domain.description)}</div>` : '<div class="header-description">No domain description documented.</div>'}
+      ${acceptableUseLifecycleSummaryMarkup(group.rows, { emptyText: 'No Technology Components are mapped in this domain yet.' })}
+    </section>
+    <div class="tech-standards-capabilities">
+      ${sections || '<div class="empty-card" style="padding:24px;">No capabilities are assigned to this domain yet.</div>'}
+    </div>
+  `;
+}
+
+function renderTechnologyStandardsView({ domainId = null, capabilityId = null } = {}) {
+  currentMode = 'technology-standards';
   currentDetailId = null;
   destroyDetailCy();
   destroySdpGraphCy();
   destroyImpactCy();
-  const groups = acceptableUseDomainModels();
+  const groups = technologyStandardsDomainModels();
   let selectedDomainGroup = acceptableUseFindDomainModel(groups, domainId);
-  let selectedCapabilityPair = acceptableUseFindCapabilityModel(groups, capabilityId, selectedDomainGroup?.domain.id || null);
+  const selectedCapabilityPair = acceptableUseFindCapabilityModel(groups, capabilityId, selectedDomainGroup?.domain.id || null);
   if (selectedCapabilityPair && !selectedDomainGroup) {
     selectedDomainGroup = selectedCapabilityPair.domainGroup;
   }
-  if (capabilityId && !selectedCapabilityPair) {
-    capabilityId = null;
-  }
-  if (domainId && !selectedDomainGroup) {
-    domainId = null;
-  }
   acceptableUseDomainId = selectedDomainGroup?.domain.id || null;
   acceptableUseCapabilityId = selectedCapabilityPair?.capabilityGroup.capability.id || null;
-  syncHashForAcceptableUseView();
+  syncHashForTechnologyStandardsView();
 
   const stats = acceptableUseStats(groups);
   const selectedCapability = selectedCapabilityPair?.capabilityGroup.capability || null;
   renderSidebarContent(acceptableUseSidebarMarkup(groups, stats, selectedDomainGroup?.domain || null, selectedCapability));
-
-  const headerBadges = `
-    <span class="badge">${pluralize(stats.mappedTechnologyCount, 'mapped Technology Component')}</span>
-    <span class="badge">${pluralize(stats.capabilityCount, 'capability group')}</span>
-    <span class="badge">${pluralize(stats.domainCount, 'domain group')}</span>
-  `;
 
   if (selectedCapabilityPair) {
     const { domainGroup, capabilityGroup } = selectedCapabilityPair;
@@ -4239,7 +4540,7 @@ function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) 
     pageRoot.innerHTML = `
       <div class="view-shell">
         ${topNavMarkup()}
-        ${subviewHeaderMarkup(domainGroup.domain.name || 'Domain', `acceptable-domain:${domainGroup.domain.id}`, capability.name || capability.id, 'Technology Components mapped to this capability', `
+        ${subviewHeaderMarkup(domainGroup.domain.name || 'Domain', `technology-standards-domain:${domainGroup.domain.id}`, capability.name || capability.id, 'Technology Components mapped to this capability', `
           <span class="badge">${acceptableUseCapabilityCount(capabilityGroup.rows)}</span>
           ${capability.catalogStatus ? catalogBadge(capability.catalogStatus) : ''}
         `)}
@@ -4252,75 +4553,47 @@ function renderAcceptableUseView({ domainId = null, capabilityId = null } = {}) 
             <div class="acceptable-use-owner">${acceptableUseOwnerMarkup(capability.owner)}</div>
           </div>
           ${capability.description ? `<div class="header-description">${escapeHtml(capability.description)}</div>` : '<div class="header-description">No capability description documented.</div>'}
-          ${acceptableUseLifecycleSummaryMarkup(capabilityGroup.rows, { emptyText: 'No TechnologyComponents are mapped to this capability yet.' })}
+          ${acceptableUseLifecycleSummaryMarkup(capabilityGroup.rows, { emptyText: 'No Technology Components are mapped to this capability yet.' })}
         </section>
         <div class="acceptable-use-tech-list">
-          ${capabilityGroup.rows.map(acceptableUseTechnologyCardMarkup).join('') || '<div class="empty-card" style="padding:24px;">No TechnologyComponents are mapped to this capability yet.</div>'}
+          ${capabilityGroup.rows.map(acceptableUseTechnologyCardMarkup).join('') || '<div class="empty-card" style="padding:24px;">No Technology Components are mapped to this capability yet.</div>'}
         </div>
       </div>
     `;
-    attachExecutiveHandlers();
-    attachTopNavHandlers();
-    attachObjectLinkHandlers(pageRoot);
-    attachAcceptableUseHandlers();
-    return;
-  }
-
-  if (selectedDomainGroup) {
+  } else if (selectedDomainGroup) {
     pageRoot.innerHTML = `
       <div class="view-shell">
         ${topNavMarkup()}
-        ${subviewHeaderMarkup('Acceptable Use', 'acceptable-use', selectedDomainGroup.domain.name || selectedDomainGroup.domain.id, 'Capability groups in this domain', `
+        ${subviewHeaderMarkup('Technology Standards', 'technology-standards', selectedDomainGroup.domain.name || selectedDomainGroup.domain.id, 'Technology Components by capability', `
           <span class="badge">${pluralize(selectedDomainGroup.capabilityGroups.length, 'capability', 'capabilities')}</span>
           <span class="badge">${pluralize(acceptableUseUniqueTechnologyCount(selectedDomainGroup.rows), 'Technology Component')}</span>
         `)}
-        <section class="header-card">
-          <div class="header-top">
-            <div class="header-title">
-              <h2>${escapeHtml(selectedDomainGroup.domain.name || selectedDomainGroup.domain.id)}</h2>
-              <div class="object-id">${escapeHtml(selectedDomainGroup.domain.id || '')}</div>
-            </div>
-          </div>
-          ${selectedDomainGroup.domain.description ? `<div class="header-description">${escapeHtml(selectedDomainGroup.domain.description)}</div>` : '<div class="header-description">No domain description documented.</div>'}
-          ${acceptableUseLifecycleSummaryMarkup(selectedDomainGroup.rows, { emptyText: 'No TechnologyComponents are mapped in this domain yet.' })}
-        </section>
-        <div class="acceptable-use-grid capability-grid">
-          ${selectedDomainGroup.capabilityGroups.map(group => acceptableUseCapabilityTileMarkup(selectedDomainGroup, group)).join('') || '<div class="empty-card" style="padding:24px;">No capabilities are assigned to this domain yet.</div>'}
+        ${technologyStandardsDomainDetailMarkup(selectedDomainGroup)}
+      </div>
+    `;
+  } else {
+    pageRoot.innerHTML = `
+      <div class="view-shell">
+        ${topNavMarkup()}
+        <div class="subview-header">
+          <h1>Technology Standards</h1>
+          <p>Company-approved technologies, by domain</p>
+        </div>
+        <div class="home-tiles tech-standards-grid">
+          ${groups.map(technologyStandardsDomainTileMarkup).join('') || '<p class="empty-state">No Domain objects are in this catalog yet.</p>'}
         </div>
       </div>
     `;
-    attachExecutiveHandlers();
-    attachTopNavHandlers();
-    attachObjectLinkHandlers(pageRoot);
-    attachAcceptableUseHandlers();
-    return;
   }
-
-  pageRoot.innerHTML = `
-    <div class="view-shell">
-      ${topNavMarkup()}
-      <section class="header-card">
-        <div class="header-top">
-          <div class="header-title">
-            <h2>Acceptable Use Technology</h2>
-            <div class="object-id">Technology Component lifecycle map</div>
-          </div>
-          <div class="badges">
-            ${headerBadges}
-          </div>
-        </div>
-        <div class="header-description">
-          Start with a governing domain, then open a capability to see the TechnologyComponents approved or allowed for that capability and their lifecycle status.
-        </div>
-      </section>
-      <div class="acceptable-use-grid domain-grid">
-        ${groups.map(acceptableUseDomainTileMarkup).join('') || '<div class="empty-card" style="padding:24px;">No capability domains are available.</div>'}
-      </div>
-    </div>
-  `;
+  attachExecutiveHandlers();
   attachTopNavHandlers();
   attachObjectLinkHandlers(pageRoot);
   attachAcceptableUseHandlers();
+}
+
+// Kept for older callers: Acceptable Use is part of Technology Standards now.
+function renderAcceptableUseView(options = {}) {
+  renderTechnologyStandardsView(options);
 }
 
 function renderListView() {
@@ -6618,49 +6891,99 @@ function renderInternalDiagram(object) {
 }
 
 // ── Sidebar navigation ──────────────────────────────────────────────────
+// The left nav is exactly these three entries, on every catalog page including
+// the User Manual. Links are relative so project Pages (org.github.io/repo/)
+// and custom domains both work; inside the app the first two are handled
+// without a reload.
 const SIDEBAR_NAV_ITEMS = [
-  { id: 'executive',      label: 'Overview',        icon: '⊞' },
-  { id: 'list',           label: 'Drafting Table',  icon: '▤' },
-  { section: true,        label: 'Tools' },
-  { id: 'acceptable-use', label: 'Acceptable Use',  icon: '✓' },
-  { id: 'topology',       label: 'Topology',        icon: '⇄' },
-  { id: 'diagrams',       label: 'Diagrams',        icon: '◫' },
-  { id: 'object-types',   label: 'Object Types',    icon: '⬡' },
-  { id: 'onboarding',     label: 'Onboarding',      icon: '◉' },
-  { id: 'vocabulary',     label: 'Vocabulary',      icon: '≡', href: 'company-vocabulary.html' },
-  { id: 'manual',         label: 'User Manual',     icon: '?', href: 'user-manual.html' },
+  { id: 'home',                 label: 'Home',                 icon: '⌂', href: 'index.html#view=home' },
+  { id: 'technology-standards', label: 'Technology Standards', icon: '✓', href: 'index.html#view=technology-standards' },
+  { id: 'manual',               label: 'User Manual',          icon: '?', href: 'user-manual.html' },
 ];
 
+// Which left-nav entry a view belongs to. Views not listed here (object
+// detail, topology, palette-only pages) leave no entry active.
+const NAV_SECTION_BY_MODE = {
+  home: 'home',
+  executive: 'home',
+  'sdps-by-pillar': 'home',
+  'pillar-sdps': 'home',
+  alerts: 'home',
+  'technology-standards': 'technology-standards',
+  'acceptable-use': 'technology-standards',
+  technologies: 'technology-standards',
+  manual: 'manual',
+};
+
+function navSectionForMode(mode) {
+  return NAV_SECTION_BY_MODE[mode] || null;
+}
+
+function sidebarNavMarkup(activeId = null) {
+  return SIDEBAR_NAV_ITEMS.map(item => {
+    const active = item.id === activeId;
+    return `<a class="sidebar-nav-btn${active ? ' active' : ''}" data-nav="${escapeHtml(item.id)}" href="${escapeHtml(item.href)}"${active ? ' aria-current="page"' : ''}><span class="sidebar-nav-icon" aria-hidden="true">${item.icon}</span><span>${escapeHtml(item.label)}</span></a>`;
+  }).join('');
+}
+
 function updateSidebarNav() {
+  const activeId = navSectionForMode(currentMode);
   document.querySelectorAll('#sidebar-nav .sidebar-nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.nav === currentMode);
+    const active = Boolean(btn.dataset.nav) && btn.dataset.nav === activeId;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
+}
+
+// Every view the nav and the command palette can open, by id.
+const VIEW_OPENERS = {
+  home: () => renderHomeView(),
+  'technology-standards': () => renderTechnologyStandardsView(),
+  list: () => navigateExecutiveTarget('drafting-table'),
+  topology: () => renderTopologyView(),
+  diagrams: () => renderDiagramsView(),
+  'object-types': () => renderObjectTypesView(),
+  onboarding: () => renderCompanyOnboardingView(),
+  'deployment-targets': () => renderDeploymentTargetsView(),
+  teams: () => renderTeamsView(),
+  'requirement-groups': () => renderRequirementGroupsView({ builtIn: false }),
+  'built-in-configs': () => renderRequirementGroupsView({ builtIn: true }),
+  vocabularies: () => renderVocabulariesView(),
+  taxonomies: () => renderTaxonomiesView(),
+};
+
+// Catalog URL for a view or an object, used where the view cannot render in
+// place (shell-only pages such as the User Manual).
+function catalogHref(params) {
+  return `index.html#${new URLSearchParams(params).toString()}`;
+}
+
+function openView(viewId) {
+  const open = VIEW_OPENERS[viewId];
+  if (!open) return false;
+  if (SHELL_ONLY_PAGE) {
+    window.location.href = catalogHref({ view: viewId });
+    return true;
+  }
+  destroyImpactCy();
+  open();
+  focusMainHeading();
+  return true;
 }
 
 function initSidebarNav() {
   const nav = document.getElementById('sidebar-nav');
   if (!nav) return;
-  let html = '';
-  SIDEBAR_NAV_ITEMS.forEach(item => {
-    if (item.section) {
-      html += `<div class="sidebar-nav-section"><div class="sidebar-nav-label">${escapeHtml(item.label)}</div></div>`;
-    } else if (item.href) {
-      html += `<a class="sidebar-nav-btn" href="${escapeHtml(item.href)}"><span class="sidebar-nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></a>`;
-    } else {
-      html += `<button class="sidebar-nav-btn" data-nav="${escapeHtml(item.id)}"><span class="sidebar-nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`;
-    }
-  });
-  nav.innerHTML = html;
-  nav.querySelectorAll('.sidebar-nav-btn[data-nav]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const navId = btn.dataset.nav;
-      if (navId === 'executive') { destroyImpactCy(); renderExecutiveView(); }
-      else if (navId === 'list') { destroyImpactCy(); renderListView(); }
-      else if (navId === 'object-types') { destroyImpactCy(); renderObjectTypesView(); }
-      else if (navId === 'onboarding') { destroyImpactCy(); renderCompanyOnboardingView(); }
-      else if (navId === 'acceptable-use') { destroyImpactCy(); renderAcceptableUseView(); }
-      else if (navId === 'topology') { destroyImpactCy(); renderTopologyView(); }
-      else if (navId === 'diagrams') { destroyImpactCy(); renderDiagramsView(); }
+  nav.innerHTML = sidebarNavMarkup(navSectionForMode(currentMode));
+  nav.querySelectorAll('.sidebar-nav-btn[data-nav]').forEach(link => {
+    link.addEventListener('click', event => {
+      // Let modified clicks (new tab / window) and the User Manual page load normally.
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
+      // On shell-only pages the plain href (index.html#view=…) is already right.
+      if (SHELL_ONLY_PAGE || !VIEW_OPENERS[link.dataset.nav]) return;
+      event.preventDefault();
+      openView(link.dataset.nav);
     });
   });
 }
@@ -6669,17 +6992,30 @@ function initSidebarNav() {
 let paletteFocusIndex = -1;
 let paletteItems = [];
 
+// Pages that left the left nav stay one ⌘K away. Older nav labels are kept as
+// aliases so muscle memory ("Overview", "Acceptable Use") still finds them.
 const PALETTE_VIEWS = [
-  { id: 'executive',      label: 'Go to Overview',        icon: '⊞' },
-  { id: 'list',           label: 'Go to Drafting Table',  icon: '▤' },
-  { id: 'acceptable-use', label: 'Go to Acceptable Use',  icon: '✓' },
-  { id: 'topology',       label: 'Go to Topology',        icon: '⇄' },
-  { id: 'diagrams',       label: 'Go to Diagrams',        icon: '◫' },
-  { id: 'object-types',   label: 'Go to Object Types',    icon: '⬡' },
-  { id: 'onboarding',     label: 'Go to Onboarding',      icon: '◉' },
-  { id: 'vocabulary',     label: 'Open Vocabulary Guide', icon: '≡', href: 'company-vocabulary.html' },
-  { id: 'manual',         label: 'Open User Manual',      icon: '?', href: 'user-manual.html' },
+  { id: 'home',                 label: 'Go to Home',                         icon: '⌂', aliases: ['Overview', 'Business Pillars', 'Software Deployment Patterns'] },
+  { id: 'technology-standards', label: 'Go to Technology Standards',         icon: '✓', aliases: ['Acceptable Use', 'Technology Lifecycle'] },
+  { id: 'manual',               label: 'Open User Manual',                   icon: '?', href: 'user-manual.html' },
+  { id: 'list',                 label: 'Browse catalog objects',             icon: '▤', aliases: ['Drafting Table'] },
+  { id: 'topology',             label: 'Go to Topology',                     icon: '⇄' },
+  { id: 'diagrams',             label: 'Go to Diagrams',                     icon: '◫' },
+  { id: 'object-types',         label: 'Go to Object Types',                 icon: '⬡' },
+  { id: 'onboarding',           label: 'Go to Onboarding',                   icon: '◉' },
+  { id: 'deployment-targets',   label: 'Go to Deployment Targets',           icon: '📍' },
+  { id: 'teams',                label: 'Go to Teams',                        icon: '👥' },
+  { id: 'requirement-groups',   label: 'Go to Requirement Groups',           icon: '✅' },
+  { id: 'built-in-configs',     label: 'Go to Built-In DRAFT Configurations', icon: '🔧' },
+  { id: 'vocabularies',         label: 'Go to Vocabulary Lists',             icon: '📋' },
+  { id: 'taxonomies',           label: 'Go to Business Taxonomy',            icon: '🏛' },
+  { id: 'vocabulary',           label: 'Open Vocabulary Guide',              icon: '≡', href: 'company-vocabulary.html' },
 ];
+
+function paletteViewMatches(view, query) {
+  if (!query) return true;
+  return [view.label, ...(view.aliases || [])].some(text => text.toLowerCase().includes(query));
+}
 
 const PALETTE_TYPE_ICONS = {
   technology_component: '⬡',
@@ -6719,7 +7055,7 @@ function updatePaletteResults(query) {
   paletteItems = [];
   let html = '';
 
-  const matchingViews = PALETTE_VIEWS.filter(v => !q || v.label.toLowerCase().includes(q));
+  const matchingViews = PALETTE_VIEWS.filter(v => paletteViewMatches(v, q));
   if (matchingViews.length) {
     if (!q) html += '<div class="cmd-section-label">Views</div>';
     matchingViews.forEach(view => {
@@ -6782,12 +7118,12 @@ function selectPaletteItem(idx) {
   if (!item) return;
   closePalette();
   if (item.type === 'view') {
-    const btn = document.querySelector(`#sidebar-nav .sidebar-nav-btn[data-nav="${item.id}"]`);
-    if (btn) btn.click();
+    openView(item.id);
   } else if (item.type === 'link') {
     window.location.href = item.href;
   } else if (item.type === 'object') {
-    showDetailView(item.id);
+    if (SHELL_ONLY_PAGE) window.location.href = catalogHref({ view: 'detail', id: item.id });
+    else showDetailView(item.id);
   }
 }
 
@@ -6857,12 +7193,16 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('hashchange', () => {
+  // A shell-only page's hash is its own (e.g. #part-3 in the User Manual).
+  if (suppressHashSync || SHELL_ONLY_PAGE) return;
   applyRouteFromHash();
+  focusMainHeading();
 });
 
 function initialRender() {
   initSidebarNav();
   initPalette();
+  if (SHELL_ONLY_PAGE) return;
   applyRouteFromHash();
 
   // Warm up the world-atlas fetch in the background so the map is ready
