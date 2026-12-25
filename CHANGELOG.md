@@ -1,3 +1,25 @@
+## Unreleased
+
+### Compatibility Impact
+
+- Drafting tables whose `.draft/framework.lock` still records `https://github.com/getdraft/draftsman.git` are pointed at `https://github.com/BeerCanLabs/draftsman.git` the next time the framework update workflow runs the vendored `validate.py`. Locks that point at a fork or mirror are left unchanged. No catalog change is required.
+
+### Added
+
+- One-time framework source migration in `framework/tools/validate.py`: when the lock source is exactly the pre-transfer URL, it rewrites the lock, `.draft/workspace.yaml`, and the `DRAFT_FRAMEWORK_SOURCE` value and fallback URL in the drafting table's own `.github/workflows/draft-framework-update.yml` to `https://github.com/BeerCanLabs/draftsman.git`, and stages the lock and workspace config for the update commit.
+
+### Changed
+
+- None.
+
+### Fixed
+
+- None.
+
+### Migration Notes
+
+- Run the DRAFT Framework Update workflow once after this release. The update commit carries the rewritten `.draft/framework.lock` and `.draft/workspace.yaml`. The rewritten workflow file is left uncommitted because the update workflows push with the default token, which cannot change workflow files; the workflow's `DRAFT_FRAMEWORK_SOURCE` is only a fallback, because the workflow reads the source from the lock first.
+
 ## 1.27.3 - 2026-12-25
 
 ### Compatibility Impact
